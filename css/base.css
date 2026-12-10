@@ -1,0 +1,109 @@
+/* MathFest – โทเคนกลาง ใช้ทั้งหน้านักเรียนและหลังบ้าน
+   แนวคิด: กระดาษกราฟของห้องเรียนคณิต + สีกีฬาสีสด ๆ แต่ละรายการมีสีประจำ */
+:root {
+  --paper: #f7f8ff;        /* กระดาษกราฟ */
+  --grid: #dfe4ff;         /* เส้นตาราง */
+  --ink: #0d1b5e;          /* หมึกน้ำเงินเข้ม ใช้แทนดำ */
+  --ink-2: #47528a;        /* ข้อความรอง */
+  --line: #c9cff0;
+  --cobalt: #2340ff;
+  --sun: #ffcc29;
+  --flamingo: #ff4f86;
+  --mint: #19c995;
+  --tangerine: #ff7a1a;
+  --sky: #39b7ff;
+  --white: #ffffff;
+  --ok: #0f9d6e;
+  --bad: #e5304d;
+
+  --f-display: "Chakra Petch", "IBM Plex Sans Thai Looped", sans-serif;
+  --f-body: "IBM Plex Sans Thai Looped", "Chakra Petch", sans-serif;
+
+  --r-s: 6px;
+  --r-m: 14px;
+  --r-l: 26px;
+  --shadow: 4px 4px 0 var(--ink);      /* เงาแข็งแบบสติกเกอร์ */
+  --ease-out: cubic-bezier(.2, .9, .25, 1.15);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font: 400 16px/1.6 var(--f-body);
+}
+h1, h2, h3, h4 { font-family: var(--f-display); line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; border-radius: 4px; }
+.num { font-family: var(--f-display); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* สีประจำรายการ: ใส่ class c-<สี> แล้วใช้ var(--c) / var(--c-on) */
+.c-cobalt    { --c: var(--cobalt);    --c-on: #fff; }
+.c-sun       { --c: var(--sun);       --c-on: var(--ink); }
+.c-flamingo  { --c: var(--flamingo);  --c-on: #fff; }
+.c-mint      { --c: var(--mint);      --c-on: var(--ink); }
+.c-ink       { --c: var(--ink);       --c-on: #fff; }
+.c-tangerine { --c: var(--tangerine); --c-on: var(--ink); }
+.c-sky       { --c: var(--sky);       --c-on: var(--ink); }
+
+/* ปุ่ม */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5em;
+  min-height: 48px; padding: 0 22px;
+  border: 2px solid var(--ink); border-radius: 999px;
+  background: var(--white); color: var(--ink);
+  font: 600 16px/1 var(--f-display);
+  box-shadow: var(--shadow);
+  transition: transform .15s var(--ease-out), box-shadow .15s;
+  text-decoration: none;
+}
+.btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.primary { background: var(--cobalt); color: #fff; }
+.btn.sun { background: var(--sun); }
+.btn.ghost { box-shadow: none; }
+.btn[disabled] { opacity: .45; pointer-events: none; }
+
+/* ช่องกรอก */
+.field { display: grid; gap: 6px; }
+.field > span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.input, .select, .textarea {
+  width: 100%; min-height: 48px; padding: 10px 14px;
+  border: 2px solid var(--ink); border-radius: var(--r-s);
+  background: var(--white);
+}
+.textarea { min-height: 96px; resize: vertical; }
+.input:focus, .select:focus, .textarea:focus { outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 30%, transparent); }
+
+/* ป้ายเล็ก */
+.tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px;
+  background: var(--white); font: 600 13px/1.3 var(--f-display); white-space: nowrap;
+}
+.tag.fill { background: var(--c, var(--sun)); color: var(--c-on, var(--ink)); }
+
+/* toast */
+.toast {
+  position: fixed; left: 50%; bottom: 96px; z-index: 90;
+  transform: translate(-50%, 20px); opacity: 0;
+  padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #fff;
+  font-weight: 600; transition: .3s var(--ease-out); pointer-events: none; max-width: calc(100% - 32px);
+}
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+@media print {
+  body { background: #fff; }
+}

@@ -12,6 +12,7 @@
   --mint: #19c995;
   --tangerine: #ff7a1a;
   --sky: #39b7ff;
+  --tile: #f4d89a;        /* สีเบี้ย A-Math */
   --white: #ffffff;
   --ok: #0f9d6e;
   --bad: #e5304d;
@@ -55,6 +56,7 @@ a { color: inherit; }
 .c-ink       { --c: var(--ink);       --c-on: #fff; }
 .c-tangerine { --c: var(--tangerine); --c-on: var(--ink); }
 .c-sky       { --c: var(--sky);       --c-on: var(--ink); }
+.c-tile      { --c: var(--tile);      --c-on: var(--ink); }
 
 /* ปุ่ม */
 .btn {

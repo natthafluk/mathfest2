@@ -192,8 +192,8 @@
         <section class="card"><h2>รายการที่ต้องทำ</h2>
           ${todoItems.length ? `<ul class="todo">${todoItems.map((t) => `<li><span class="dot ${t.lvl}"></span><span class="tx">${t.text}</span><a class="btn sm" href="${t.href}">${esc(t.go)}</a></li>`).join("")}</ul>`
             : '<p class="muted">ตอนนี้ไม่มีอะไรค้าง</p>'}</section>
-        <section class="card"><h2>เวลาและสถานที่ของวันงาน</h2>
-          <p>${MF.thaiDate(st.eventDate, { long: true, year: true, weekday: true })}</p>
+        <section class="card"><h2>ช่วงแข่งขัน</h2>
+          <p>${MF.thaiDate(st.eventDate, { long: true })} ถึง ${MF.thaiDate(st.compEnd, { long: true, year: true })} รายการละวัน 16:00 น.</p>
           <p class="muted small">ปิดรับสมัคร ${MF.thaiDate(st.regClose, { long: true, year: true })}</p></section>
       </div>
       <section><h2 class="sec-h">แต่ละรายการแข่ง</h2>
@@ -328,17 +328,17 @@
   }
   function memberFields(n, ev) {
     const g0 = ev ? ev.grades[0] : 1;
-    return Array.from({ length: n }, (_, i) => `<fieldset class="mem" style="border-width:2px"><legend>${n > 1 ? "สมาชิกคนที่ " + (i + 1) : "ข้อมูลนักเรียน"}</legend>
+    return Array.from({ length: n }, (_, i) => `<fieldset class="mem" style="border-width:2px"><legend>${n > 1 ? (i ? "คนที่ 2 (ไม่บังคับ ถ้าสมัครคนเดียวเว้นว่างไว้)" : "คนที่ 1") : "ข้อมูลนักเรียน"}</legend>
       <div class="row">
-        <label class="field"><span>เลขประจำตัว 5 หลัก</span><input class="input" name="sid${i}" inputmode="numeric" maxlength="5" required></label>
+        <label class="field"><span>เลขประจำตัว 5 หลัก</span><input class="input" name="sid${i}" inputmode="numeric" maxlength="5"${i ? "" : " required"}></label>
         <label class="field"><span>คำนำหน้า</span><select class="select" name="prefix${i}">${["ด.ช.", "ด.ญ.", "นาย", "นางสาว"].map((p) => `<option>${p}</option>`).join("")}</select></label></div>
       <div class="row">
-        <label class="field"><span>ชื่อ</span><input class="input" name="first${i}" required></label>
-        <label class="field"><span>นามสกุล</span><input class="input" name="last${i}" required></label></div>
+        <label class="field"><span>ชื่อ</span><input class="input" name="first${i}"${i ? "" : " required"}></label>
+        <label class="field"><span>นามสกุล</span><input class="input" name="last${i}"${i ? "" : " required"}></label></div>
       <div class="row">
         <label class="field"><span>ชั้น</span><select class="select" name="grade${i}">${[1, 2, 3, 4, 5, 6].map((g) => `<option value="${g}"${g === g0 ? " selected" : ""}>ม.${g}</option>`).join("")}</select></label>
-        <label class="field"><span>ห้อง</span><input class="input" type="number" min="1" name="room${i}" required></label>
-        <label class="field"><span>เลขที่</span><input class="input" type="number" min="1" name="no${i}" required></label></div></fieldset>`).join("");
+        <label class="field"><span>ห้อง</span><input class="input" type="number" min="1" name="room${i}"${i ? "" : " required"}></label>
+        <label class="field"><span>เลขที่</span><input class="input" type="number" min="1" name="no${i}"${i ? "" : " required"}></label></div></fieldset>`).join("");
   }
   function openAddReg() {
     const evs = visibleEvents();
@@ -350,13 +350,13 @@
       <p class="form-err" role="alert"></p>
       <div class="actions"><button type="button" class="btn sm ghost" data-act="closeModal">ยกเลิก</button><button type="submit" class="btn sm primary">เพิ่มผู้สมัคร</button></div></form>`, "wide");
   }
-  const addMembersHtml = (ev) => (ev.teamSize > 1 ? `<label class="field" style="margin-top:12px"><span>ชื่อทีม (ถ้ามี)</span><input class="input" name="teamName"></label>` : "") + memberFields(ev.teamSize, ev);
+  const addMembersHtml = (ev) => memberFields(ev.teamSize, ev);
   function submitAddReg(f) {
     const ev = MF.eventById(f.eventId.value), err = $(".form-err", f);
     const members = Array.from({ length: ev.teamSize }, (_, i) => ({
       sid: f["sid" + i].value.trim(), prefix: f["prefix" + i].value, first: f["first" + i].value.trim(), last: f["last" + i].value.trim(),
       grade: f["grade" + i].value, room: f["room" + i].value, no: f["no" + i].value,
-    }));
+    })).filter((m, i) => i === 0 || m.sid || m.first);
     if (members.some((m) => !m.room || !m.no)) { err.textContent = "กรอกห้องและเลขที่ให้ครบ"; return; }
     const res = MF.register(ev.id, members, f.teamName ? f.teamName.value.trim() : "");
     if (res.error) { err.textContent = res.error + (/ปิดรับ/.test(res.error) ? " (ต้องให้สถานะงานเป็น “เปิดรับสมัคร” และเปิดรายการนี้ไว้)" : ""); return; }
@@ -552,12 +552,13 @@
     const s = S().settings;
     const txt = (n, l) => `<label class="field"><span>${l}</span><input class="input" name="${n}" value="${esc(s[n])}"></label>`;
     const dtf = (n, l) => `<label class="field"><span>${l}</span><input class="input" type="datetime-local" name="${n}" value="${esc(dtLocal(s[n]))}"></label>`;
+    const num = (n, l) => `<label class="field"><span>${l}</span><input class="input" type="number" min="1" max="9" name="${n}" value="${esc(s[n] || 3)}"></label>`;
     const df = (n, l) => `<label class="field"><span>${l}</span><input class="input" type="date" name="${n}" value="${esc(String(s[n] || "").slice(0, 10))}"></label>`;
     return `<div class="page-h"><h1>ตั้งค่า</h1><p>เฉพาะผู้ดูแลระบบ สถานะงานเปลี่ยนได้ที่หน้าภาพรวม</p></div>
     <div class="stack-y">
       <form class="card" data-form="settings"><h2>ข้อมูลงาน</h2><div class="form-grid">
         ${txt("eventName", "ชื่องาน")}${txt("school", "ชื่อโรงเรียน")}${txt("dept", "กลุ่มสาระฯ หรือฝ่าย")}
-        ${dtf("regOpen", "เปิดรับสมัคร")}${dtf("regClose", "ปิดรับสมัคร")}${dtf("eventDate", "วันและเวลาเริ่มงาน")}
+        ${dtf("regOpen", "เปิดรับสมัคร")}${dtf("regClose", "ปิดรับสมัคร")}${dtf("eventDate", "วันแข่งวันแรก")}${df("compEnd", "วันแข่งวันสุดท้าย")}${num("maxPerStudent", "สมัครได้สูงสุดกี่รายการต่อคน")}
         ${df("listDate", "ประกาศรายชื่อ")}${df("resultDate", "ประกาศผล")}${df("surveyClose", "ปิดแบบประเมิน")}</div>
         <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกการตั้งค่า</button></div></form>
       <form class="card" data-form="teachers"><h2>ครูและรหัส PIN</h2><div class="stack-y" style="gap:10px">
@@ -572,7 +573,8 @@
     const s = S().settings;
     ["eventName", "school", "dept"].forEach((n) => { if (f[n].value.trim()) s[n] = f[n].value.trim(); });
     ["regOpen", "regClose", "eventDate"].forEach((n) => { if (f[n].value) s[n] = f[n].value + ":00+07:00"; });
-    ["listDate", "resultDate", "surveyClose"].forEach((n) => { if (f[n].value) s[n] = f[n].value; });
+    ["listDate", "compEnd", "resultDate", "surveyClose"].forEach((n) => { if (f[n].value) s[n] = f[n].value; });
+    if (Number(f.maxPerStudent.value) > 0) s.maxPerStudent = Number(f.maxPerStudent.value);
     commit(); render(); toast("บันทึกการตั้งค่าแล้ว");
   }
   function saveTeachers(f) {

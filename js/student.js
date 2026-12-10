@@ -16,7 +16,6 @@
   const eventsOf = (f) => S().events.filter((e) => e.family === f);
   const seatsLeft = (ev) => ev.capacity - MF.regsFor(ev.id).length;
   const color = (f) => "c-" + MF.FAMILIES[f].color;
-  const dayShort = (iso) => { const d = new Date(iso); return { day: d.getDate(), mon: d.toLocaleDateString("th-TH", { month: "short" }) }; };
 
   function toast(msg) {
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
@@ -24,7 +23,7 @@
   }
 
   /* ================= HOME ================= */
-  const SYM = ["π", "√", "∑", "∞", "÷", "×", "+", "−", "=", "%", "≠", "Δ", "θ", "≤", "∫", "!"];
+  const SYM = ["π", "√", "∑", "∞", "÷", "×", "+", "−", "=", "%", "≠", "Δ", "θ", "≤", "∫", "!", "φ", "²", "∠", "∴"];
   const WORD = [
     [null, null, null, null, null, null, null],
     ["M", "A", "T", "H", null, null, null],
@@ -33,29 +32,70 @@
     [null, null, null, null, null, null, null],
   ];
   const TILE_C = ["cobalt", "flamingo", "sun", "mint", "sky", "tangerine", "cobalt"];
+  /* แต้มมุมเบี้ยแบบ A-Math */
+  const PTS = { M: 3, A: 1, T: 1, H: 4, F: 4, E: 1, S: 1, 2: 1, 5: 2, 7: 2, 0: 1 };
 
   function board() {
-    let i = 0, html = "";
+    let html = "";
     WORD.forEach((row, r) => row.forEach((ch, c) => {
       const sym = SYM[(r * 7 + c * 3) % SYM.length];
       const front = ch
-        ? `<span class="front c-${r === 3 ? "sun" : TILE_C[(c + r) % TILE_C.length]}">${ch}</span>`
+        ? `<span class="front c-${r === 3 ? "sun" : TILE_C[(c + r) % TILE_C.length]}">${ch}<i class="pts">${PTS[ch]}</i></span>`
         : `<span class="front">${SYM[(r * 5 + c * 7 + 3) % SYM.length]}</span>`;
-      html += `<button class="tile ${ch ? "" : "dim"}" style="--d:${(r + c) * 70}ms" tabindex="-1" aria-hidden="true"><span class="back">${sym}</span>${front}</button>`;
-      i++;
+      html += `<button class="tile ${ch ? "word" : "dim"}" style="--d:${(r + c) * 70}ms" tabindex="-1" aria-hidden="true"><span class="back">${sym}</span>${front}</button>`;
     }));
     return `<div class="board" id="board" role="img" aria-label="MATHFEST 2570">${html}</div>`;
   }
+
+  /* ฉากหลังของส่วนบน: ตารางกราฟเลื่อนช้า ๆ สูตรคณิตไหลผ่าน และสติกเกอร์ประจำรายการลอยรอบกระดาน */
+  const FORMULAS = ["a² + b² = c²", "e^iπ + 1 = 0", "∑ n = n(n+1)/2", "x = (−b ± √Δ) / 2a", "sin²θ + cos²θ = 1", "φ = 1.618…", "∫ x dx = x²/2", "n! = n·(n−1)!"];
+  function heroBg() {
+    const row = (list) => `<span>${list.map((f) => `<b>${f}</b>`).join("")}</span>`;
+    const a = FORMULAS.slice(0, 4), b = FORMULAS.slice(4);
+    return `<div class="hero-bg" aria-hidden="true"><div class="hero-grid"></div>
+      <div class="formula f1">${row(a)}${row(a)}</div><div class="formula f2">${row(b)}${row(b)}</div>
+      ${families().map((f, i) => `<span class="stk s${i + 1} ${color(f)}">${MF.glyph(f, 34)}</span>`).join("")}</div>`;
+  }
+
+  let boardTimers = [];
   function animateBoard() {
-    const tiles = [...document.querySelectorAll("#board .tile")];
+    boardTimers.forEach(clearInterval); boardTimers = [];
+    const hero = $(".hero"), tiles = [...document.querySelectorAll("#board .tile")];
     if (reduce) { tiles.forEach((t) => t.classList.add("flip")); return; }
-    tiles.forEach((t) => setTimeout(() => t.classList.add("flip"), 250 + parseInt(t.style.getPropertyValue("--d"))));
-    // แตะแผ่นป้ายเพื่อพลิกเล่น
-    tiles.forEach((t) => t.addEventListener("click", () => {
-      t.classList.remove("flip");
-      const back = t.querySelector(".back"); back.textContent = Math.floor(Math.random() * 10);
-      setTimeout(() => t.classList.add("flip"), 450);
-    }));
+    // พลิกแผ่นหนึ่งแผ่น สลับหน้า/เปลี่ยนสัญลักษณ์ตอนแผ่นพลิกได้ครึ่งทาง
+    const spin = (t, text) => {
+      t.classList.remove("spin"); void t.offsetWidth; t.classList.add("spin");
+      setTimeout(() => { t.classList.add("flip"); if (text !== undefined) t.querySelector(".front").textContent = text; }, 220);
+    };
+    tiles.forEach((t) => setTimeout(() => spin(t), 250 + parseInt(t.style.getPropertyValue("--d"))));
+    tiles.forEach((t) => t.addEventListener("click", () => spin(t, t.classList.contains("dim") ? String(Math.floor(Math.random() * 10)) : undefined)));
+    // หยุดขยับเมื่อเลื่อนพ้นส่วนบน ประหยัดแบตมือถือ
+    let on = true;
+    new IntersectionObserver(([e]) => { on = e.isIntersecting; hero.classList.toggle("off", !on); }).observe(hero);
+    const dims = tiles.filter((t) => t.classList.contains("dim")), words = tiles.filter((t) => t.classList.contains("word"));
+    boardTimers.push(setInterval(() => {
+      if (!on || document.hidden || !document.contains(hero)) return;
+      spin(dims[Math.floor(Math.random() * dims.length)], SYM[Math.floor(Math.random() * SYM.length)]);
+    }, 650));
+    // ทุก 7 วินาที ตัวอักษรพลิกเป็นคลื่นหนึ่งรอบ
+    boardTimers.push(setInterval(() => {
+      if (!on || document.hidden || !document.contains(hero)) return;
+      words.forEach((t, i) => setTimeout(() => spin(t), i * 70));
+    }, 7000));
+  }
+
+  /* การแข่งแต่ละวัน เรียงตามวัน */
+  function compDays() {
+    const days = {};
+    S().events.forEach((e) => (days[e.date] ||= []).push(e));
+    return Object.keys(days).sort().map((d) => ({ date: d, events: days[d], fams: [...new Set(days[d].map((e) => e.family))] }));
+  }
+  const startOf = (e) => new Date(`${e.date}T${e.start}:00+07:00`).getTime();
+  const nextEvent = () => S().events.filter((e) => startOf(e) > Date.now()).sort((a, b) => startOf(a) - startOf(b))[0];
+  function compRange() {
+    const st = S().settings, a = new Date(st.eventDate), b = new Date(st.compEnd);
+    const mon = (d) => d.toLocaleDateString("th-TH", { month: "short" });
+    return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`;
   }
 
   function countdownTarget() {
@@ -63,7 +103,8 @@
     switch (phase()) {
       case "soon": return { at: st.regOpen, label: "เปิดรับสมัครในอีก" };
       case "open": return { at: st.regClose, label: "ปิดรับสมัครในอีก" };
-      case "closed": case "listed": return { at: st.eventDate, label: "ถึงวันแข่งในอีก" };
+      case "closed": case "listed": return { at: st.eventDate, label: "เริ่มแข่งวันแรกในอีก" };
+      case "live": { const n = nextEvent(); return n ? { at: startOf(n), label: `รายการถัดไป ${MF.FAMILIES[n.family].name} ในอีก` } : null; }
       default: return null;
     }
   }
@@ -87,34 +128,59 @@
   }
 
   function heroText() {
-    const st = S().settings, ev = MF.thaiDate(st.eventDate, { long: true, year: true, weekday: true });
-    const p = phase();
+    const st = S().settings, p = phase(), n = families().length, rg = compRange();
     const lines = {
-      soon: ["สัปดาห์คณิตศาสตร์กำลังมา", `แข่ง ${families().length} ประเภท ${S().events.length} รุ่น ${ev} เปิดรับสมัคร ${MF.thaiDate(st.regOpen, { long: true })}`],
-      open: ["เลือกสนามที่ใช่ แล้วลงชื่อเลย", `แข่ง ${families().length} ประเภท ${S().events.length} รุ่น แข่ง${ev} สมัครได้คนละไม่เกิน 2 รายการ`],
+      soon: ["สัปดาห์คณิตศาสตร์กำลังมา", `แข่ง ${n} ประเภท รายการละวัน ${rg} หลังเลิกเรียน เปิดรับสมัคร ${MF.thaiDate(st.regOpen, { long: true })}`],
+      open: ["หาคู่ เลือกสนาม แล้วลงชื่อเลย", `แข่ง ${n} ประเภท รายการละวัน ${rg} เวลา 16:00 น. แข่งเป็นคู่ ยังไม่มีคู่ก็สมัครคนเดียวได้`],
       closed: ["ปิดรับสมัครแล้ว", `ครูกำลังจัดห้องแข่ง ประกาศรายชื่อ ${MF.thaiDate(st.listDate, { long: true })}`],
-      listed: ["รายชื่อผู้แข่งออกแล้ว", `เช็กชื่อ ห้อง และเวลาของตัวเองได้ที่ "ของฉัน" แข่ง${ev}`],
-      live: ["วันนี้วันแข่ง", "ดูห้องและเวลาของตัวเอง แล้วไปถึงก่อนเวลา 15 นาที"],
+      listed: ["รายชื่อผู้แข่งออกแล้ว", `เช็กชื่อ ห้อง และวันแข่งของตัวเองได้ที่ "ของฉัน" เริ่มแข่ง ${MF.thaiDate(st.eventDate, { long: true })}`],
+      live: ["ช่วงแข่งขันมาแล้ว", "แข่งรายการละวัน 16:00 น. ดูวันและห้องของตัวเอง แล้วมาถึงก่อนเวลา 15 นาที"],
       results: ["ผลการแข่งขันออกแล้ว", "ขอบคุณทุกคนที่มาลงสนาม ดูผลทุกรายการได้เลย"],
       survey: ["ช่วยบอกเราหน่อย ปีหน้าจะได้ดีกว่านี้", "ใช้เวลาไม่ถึง 1 นาที ไม่ต้องใส่ชื่อ"],
     }[p];
     const cta = {
-      soon: [`<a class="btn primary" href="#/events">ดูรายการแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
-      open: [`<a class="btn primary" href="#/events">สมัครแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
-      closed: [`<a class="btn primary" href="#/me">เช็กการสมัคร</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
-      listed: [`<a class="btn primary" href="#/me">ห้องแข่งของฉัน</a>`, `<a class="btn" href="#/events">ดูรายชื่อทุกรายการ</a>`],
-      live: [`<a class="btn primary" href="#/me">ห้องแข่งของฉัน</a>`, `<a class="btn" href="#/schedule">ตารางวันนี้</a>`],
-      results: [`<a class="btn primary" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/survey">ทำแบบประเมิน</a>`],
-      survey: [`<a class="btn primary" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`],
+      soon: [`<a class="btn sun" href="#/events">ดูรายการแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
+      open: [`<a class="btn sun" href="#/events">สมัครแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
+      closed: [`<a class="btn sun" href="#/me">เช็กการสมัคร</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
+      listed: [`<a class="btn sun" href="#/me">ห้องแข่งของฉัน</a>`, `<a class="btn" href="#/events">ดูรายชื่อทุกรายการ</a>`],
+      live: [`<a class="btn sun" href="#/me">ห้องแข่งของฉัน</a>`, `<a class="btn" href="#/schedule">ตารางแข่ง</a>`],
+      results: [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/survey">ทำแบบประเมิน</a>`],
+      survey: [`<a class="btn sun" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`],
     }[p];
     return `<div class="hero-copy"><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
   }
 
-  function trackHTML() {
-    const cur = pIdx();
-    return `<div class="track" id="track">${MF.PHASES.slice(1).map((p, i) => {
-      const idx = i + 1, cls = idx < cur ? "done" : idx === cur ? "now" : "";
-      return `<div class="step ${cls}"><span class="n num">${i + 1}</span><h3>${p.label}</h3><small>${MF.thaiDate(p.date, { long: true })}</small></div>`;
+  /* ---------- กำหนดการ: ส่วนที่ 1 ช่วงงาน ---------- */
+  function milestones() {
+    const st = S().settings, cur = pIdx(), dm = (iso) => MF.thaiDate(iso);
+    const rows = [
+      { p: "open", d: st.regOpen, t: "เปิดรับสมัคร", s: `${dm(st.regOpen)} – ${dm(st.regClose)} 16:30 น.` },
+      { p: "listed", d: st.listDate, t: "ประกาศรายชื่อและห้องแข่ง", s: dm(st.listDate) },
+      { p: "live", d: st.eventDate, t: "แข่งขัน รายการละวัน", s: `${compRange()} เวลา 16:00 น.` },
+      { p: "results", d: st.resultDate, t: "ประกาศผล", s: dm(st.resultDate) },
+      { p: "survey", d: st.resultDate, t: "แบบประเมิน", s: `${dm(st.resultDate)} – ${dm(st.surveyClose)}` },
+    ];
+    return `<ol class="miles">${rows.map((r) => {
+      const now = r.p === phase(), cls = now ? "now" : cur > MF.phaseIndex(r.p) ? "done" : "";
+      return `<li class="${cls}"><span class="dot"></span><div><h4>${r.t}${now ? ` <em>ตอนนี้</em>` : ""}</h4><p>${r.s}</p></div></li>`;
+    }).join("")}</ol>`;
+  }
+
+  /* ---------- กำหนดการ: ส่วนที่ 2 วันแข่งแต่ละรายการ (แถบเลื่อนข้าง) ---------- */
+  function dayStrip() {
+    const mine = new Set(getMe().flatMap((sid) => MF.findBySid(sid).map((r) => r.eventId)));
+    const nx = nextEvent();
+    return `<div class="days" id="days">${compDays().map((d) => {
+      const dt = new Date(d.date + "T12:00:00+07:00"), f = d.fams[0], ev0 = d.events[0];
+      const isMine = d.events.some((e) => mine.has(e.id)), isNext = nx && nx.date === d.date;
+      return `<button class="day ${color(f)} ${isNext ? "next" : ""}" data-fam="${f}">
+        <span class="wd">${dt.toLocaleDateString("th-TH", { weekday: "short" })}</span>
+        <b class="num">${dt.getDate()}</b><span class="mo">${dt.toLocaleDateString("th-TH", { month: "short" })}</span>
+        <span class="dg">${MF.glyph(f, 30)}</span>
+        <span class="nm">${d.fams.map((x) => MF.FAMILIES[x].name).join(", ")}</span>
+        <span class="tm">${ev0.start} น.</span>
+        ${isMine ? `<span class="mine-dot">ของฉัน</span>` : isNext ? `<span class="mine-dot nx">ถัดไป</span>` : ""}
+      </button>`;
     }).join("")}</div>`;
   }
 
@@ -126,25 +192,30 @@
   }
 
   function ticketHTML(f) {
-    const F = MF.FAMILIES[f], evs = eventsOf(f);
-    const times = [...new Set(evs.map((e) => e.start))].sort();
+    const F = MF.FAMILIES[f], evs = eventsOf(f), e0 = evs[0];
+    const dt = MF.thaiDate(e0.date, { weekday: true }).replace("วัน", "");
     return `<button class="ticket ${color(f)}" data-fam="${f}">
       <span class="stub">${MF.glyph(f, 52)}</span>
-      <span class="body"><h3>${F.name}</h3><p>${evs[0].teamSize > 1 ? "ทีมละ " + evs[0].teamSize + " คน" : "เดี่ยว"} เริ่ม ${times[0]} น.</p>
+      <span class="body"><h3>${F.name}</h3><p>${dt} ${e0.start} น.</p>
       <span class="levels">${evs.map((e) => `<span class="lv ${seatsLeft(e) <= 0 ? "full" : ""}">${e.level}</span>`).join("")}</span></span>
     </button>`;
   }
 
   function home() {
     view.innerHTML = `
-      <section class="hero">${board()}${heroText()}${cdHTML()}</section>
-      <section class="sec"><div class="sec-h"><h2>ไทม์ไลน์งาน</h2></div>${trackHTML()}</section>
+      <section class="hero">${heroBg()}<div class="hero-in">${board()}${heroText()}</div></section>
+      ${cdHTML()}
+      <section class="sec"><div class="sec-h"><h2>กำหนดการ</h2><a href="#/schedule">ดูละเอียด</a></div>
+        ${milestones()}
+        <h3 class="sub-h">วันแข่งแต่ละรายการ</h3>
+        <p class="sub-p">แข่งรายการละวัน หลังเลิกเรียน แตะวันเพื่อดูรายละเอียด</p>
+        ${dayStrip()}</section>
       ${noticesHTML()}
       <section class="sec"><div class="sec-h"><h2>รายการแข่ง</h2><a href="#/events">ดูทั้งหมด</a></div>
         <div class="tickets">${families().map(ticketHTML).join("")}</div></section>
       ${footHTML()}`;
     animateBoard(); tickCountdown();
-    const now = $("#track .now"); if (now) $("#track").scrollLeft = now.offsetLeft - 16;
+    const nx = $("#days .next"); if (nx) $("#days").scrollLeft = nx.offsetLeft - 16;
   }
 
   /* ================= EVENTS ================= */
@@ -186,12 +257,13 @@
       else if (atLeast("listed")) action = `<button class="btn" data-list="${e.id}">รายชื่อ</button>`;
       return `<div class="lv-row"><div><h4>${e.level}</h4>
         <p>${e.start}–${e.end} น. ${esc(e.room)}</p>
-        <p>${p === "open" || p === "soon" ? `ว่าง ${Math.max(0, left)} จาก ${e.capacity} ${e.teamSize > 1 ? "ทีม" : "ที่"}` : `ผู้แข่ง ${n} ${e.teamSize > 1 ? "ทีม" : "คน"}`}</p>
+        <p>${p === "open" || p === "soon" ? `ว่าง ${Math.max(0, left)} จาก ${e.capacity} ที่` : `ผู้แข่ง ${n} ทีม`}</p>
         <div class="seat"><i style="width:${Math.min(100, n / e.capacity * 100)}%"></i></div></div>${action}</div>`;
     }).join("");
     openSheet(`<div class="${color(f)}">
       <div class="ev-head"><span class="ev-badge">${MF.glyph(f, 44)}</span><div><h2 id="sheet-title" tabindex="-1">${F.name}</h2>
-      <p>${evs[0].teamSize > 1 ? "แข่งเป็นทีม ทีมละ " + evs[0].teamSize + " คน" : "แข่งเดี่ยว"} ${MF.thaiDate(evs[0].date, { long: true, weekday: true })}</p></div></div>
+      <p>${MF.thaiDate(evs[0].date, { long: true, weekday: true })} ${evs[0].start} น.</p></div></div>
+      <p class="pair-note">แข่งเป็นคู่ ยังไม่มีคู่ก็สมัครคนเดียวได้</p>
       <p class="blurb">${F.blurb}</p>
       <div class="lv-list">${rows}</div></div>`, () => { if (location.hash.startsWith("#/event/")) location.hash = "#/events"; });
     sheetBody.querySelectorAll("[data-reg]").forEach((b) => b.onclick = () => regForm(b.dataset.reg));
@@ -219,8 +291,8 @@
   function memberFields(i, ev) {
     const g = ev.grades.length === 1 ? `<input type="hidden" name="grade${i}" value="${ev.grades[0]}"><div class="field"><span>ชั้น</span><input class="input" value="ม.${ev.grades[0]}" disabled></div>`
       : `<label class="field"><span>ชั้น</span><select class="select" name="grade${i}" required>${ev.grades.map((g) => `<option value="${g}">ม.${g}</option>`).join("")}</select></label>`;
-    const head = ev.teamSize > 1 ? `<h4>สมาชิกคนที่ ${i + 1}</h4>` : "";
-    return `<div class="${ev.teamSize > 1 ? "member" : "form"}" style="${ev.teamSize > 1 ? "" : "margin:0"}">${head}
+    const head = `<h4>${i === 0 ? "ผู้สมัคร" : "คู่ของคุณ"}</h4>`;
+    return `<div class="member" ${i > 0 ? 'id="mate" hidden' : ""}>${head}
       <label class="field"><span>เลขประจำตัวนักเรียน</span><input class="input num" name="sid${i}" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="5 หลัก" required></label>
       <div class="row2"><label class="field"><span>คำนำหน้า</span><select class="select" name="prefix${i}">${(ev.grades[0] <= 3 ? ["ด.ช.", "ด.ญ.", "นาย", "นางสาว"] : ["นาย", "นางสาว"]).map((p) => `<option>${p}</option>`).join("")}</select></label>
       <label class="field"><span>ชื่อ</span><input class="input" name="first${i}" required></label></div>
@@ -236,23 +308,34 @@
       <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2 tabindex="-1">สมัคร${MF.eventTitle(ev)}</h2>
       <p>${MF.thaiDate(ev.date, { long: true })} ${ev.start}–${ev.end} น.</p></div></div>
       <form class="form" id="rf" novalidate>
-        ${Array.from({ length: ev.teamSize }, (_, i) => memberFields(i, ev)).join("")}
+        ${memberFields(0, ev)}
+        ${ev.teamSize > 1 ? `<div class="mate-toggle" id="mateBox">
+          <p>มีคู่แล้วไหม ใส่ชื่อคู่ตอนนี้เลยก็ได้ หรือสมัครคนเดียวก่อน</p>
+          <button class="btn" type="button" id="addMate">เพิ่มชื่อคู่</button></div>
+          ${memberFields(1, ev)}` : ""}
         <div id="ferr"></div>
         <button class="btn primary" type="submit">ยืนยันการสมัคร</button>
         <button class="btn ghost" type="button" data-back>ย้อนกลับ</button>
       </form></div>`;
     sheetBody.querySelector("[data-back]").onclick = () => eventSheet(ev.family);
+    let withMate = false;
+    const mateBtn = $("#addMate");
+    if (mateBtn) mateBtn.onclick = () => {
+      withMate = !withMate; $("#mate").hidden = !withMate;
+      mateBtn.textContent = withMate ? "สมัครคนเดียว" : "เพิ่มชื่อคู่";
+      if (withMate) $("#mate input[name=sid1]").focus();
+    };
     const last = getMe()[0];
     if (last) { const pre = MF.findBySid(last)[0]?.members.find((m) => m.sid === last);
       if (pre && ev.grades.includes(pre.grade)) for (const k of ["sid", "prefix", "first", "last", "room", "no", "grade"]) { const el = sheetBody.querySelector(`[name="${k}0"]`); if (el && el.type !== "hidden") el.value = pre[k]; } }
     $("#rf").onsubmit = (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const members = Array.from({ length: ev.teamSize }, (_, i) => ({
+      const members = Array.from({ length: withMate ? 2 : 1 }, (_, i) => ({
         sid: String(fd.get("sid" + i) || "").trim(), prefix: fd.get("prefix" + i), first: String(fd.get("first" + i) || "").trim(),
         last: String(fd.get("last" + i) || "").trim(), grade: Number(fd.get("grade" + i)), room: Number(fd.get("room" + i)), no: Number(fd.get("no" + i)) }));
       if (members.some((m) => !m.room || !m.no)) return showErr("กรอกห้องและเลขที่ให้ครบ");
-      const res = MF.register(id, members, ev.teamSize > 1 ? "ทีม " + members[0].first : "");
+      const res = MF.register(id, members, "");
       if (res.error) return showErr(res.error);
       members.forEach((m) => addMe(m.sid));
       successSheet(res.reg);
@@ -292,29 +375,18 @@
 
   /* ================= SCHEDULE ================= */
   function schedule() {
-    const st = S().settings, cur = pIdx();
-    const keyDates = [
-      { d: st.regOpen, t: "เปิดรับสมัคร", s: "สมัครผ่านเว็บนี้ ถึง " + MF.thaiDate(st.regClose, { long: true }) + " 16:30 น.", p: "open" },
-      { d: st.listDate, t: "ประกาศรายชื่อและห้องแข่ง", s: "เช็กชื่อตัวเองที่เมนูของฉัน", p: "listed" },
-      { d: st.eventDate, t: "วันแข่งขัน", s: "08:30 น. พิธีเปิดที่หอประชุม", p: "live" },
-      { d: st.resultDate, t: "ประกาศผลและเปิดแบบประเมิน", s: "มอบเกียรติบัตรหน้าเสาธง", p: "results" },
-    ];
     const mine = new Set(getMe().flatMap((sid) => MF.findBySid(sid).map((r) => r.eventId)));
-    const slots = {};
-    S().events.forEach((e) => (slots[e.start] ||= []).push(e));
     view.innerHTML = `
-      <div class="page-h"><h1>กำหนดการ</h1><p>วันสำคัญ และตารางแข่ง${MF.thaiDate(st.eventDate, { long: true, weekday: true })}</p></div>
-      <div class="dates">${keyDates.map((k) => { const d = dayShort(k.d);
-        return `<div class="date-row ${MF.phaseIndex(k.p) === cur ? "now" : ""}"><div class="d"><b>${d.day}</b><small>${d.mon}</small></div>
-        <div><h3>${k.t}</h3><p>${k.s}</p></div></div>`; }).join("")}</div>
-      <section class="sec"><div class="sec-h"><h2>ตารางวันแข่ง</h2></div>
-        ${mine.size ? `<p style="font-size:14px;color:var(--ink-2)">กรอบสีชมพูคือรายการที่คุณสมัคร</p>` : ""}
-        <div class="slot"><time class="num">08:30</time><div class="slot-items"><div class="sitem"><div><h4>พิธีเปิด</h4><p>หอประชุม ทุกคนที่แข่งเข้าร่วม</p></div></div></div></div>
-        ${Object.keys(slots).sort().map((t) => `<div class="slot"><time class="num">${t}</time><div class="slot-items">
-          ${slots[t].map((e) => `<button class="sitem ${color(e.family)} ${mine.has(e.id) ? "mine" : ""}" data-fam="${e.family}">
-            <span class="gl">${MF.glyph(e.family, 28)}</span><div><h4>${MF.eventTitle(e)}</h4><p>ถึง ${e.end} น. ${esc(e.room)}</p></div></button>`).join("")}
-        </div></div>`).join("")}
-        <div class="slot"><time class="num">15:30</time><div class="slot-items"><div class="sitem"><div><h4>ปิดงาน</h4><p>คืนอุปกรณ์ที่ยืม</p></div></div></div></div>
+      <div class="page-h"><h1>กำหนดการ</h1><p>ช่วงงานทั้งหมด และวันแข่งของแต่ละรายการ</p></div>
+      ${milestones()}
+      <section class="sec"><div class="sec-h"><h2>วันแข่งแต่ละรายการ</h2></div>
+        <p class="sub-p">แข่งรายการละวัน หลังเลิกเรียน มาถึงก่อนเวลา 15 นาที${mine.size ? " กรอบสีชมพูคือรายการที่คุณสมัคร" : ""}</p>
+        ${compDays().map((d) => { const dt = new Date(d.date + "T12:00:00+07:00"), f = d.fams[0];
+          return `<div class="dayblock ${color(f)}"><div class="d"><b>${dt.getDate()}</b><small>${dt.toLocaleDateString("th-TH", { month: "short" })}</small></div>
+          <div><h3>${d.fams.map((x) => MF.FAMILIES[x].name).join(", ")}</h3>
+          <p class="meta">${dt.toLocaleDateString("th-TH", { weekday: "long" })} ${d.events[0].start} น.</p>
+          <ul>${d.events.map((e) => `<li class="${mine.has(e.id) ? "mine" : ""}"><b>${e.level}</b><span>${e.start}–${e.end} น. ${esc(e.room)}</span></li>`).join("")}</ul>
+          <button class="btn" style="margin-top:10px;min-height:40px;font-size:14px" data-fam="${f}">กติกาและ${phase() === "open" ? "สมัคร" : "รายชื่อ"}</button></div></div>`; }).join("")}
       </section>${footHTML()}`;
   }
 

@@ -22,6 +22,12 @@
       <path d="M38 34h24l-4 14H42z" ${S}/>
       <path d="M42 48c-4 10-8 18-14 26h44c-6-8-10-16-14-26" ${S}/>
       <path d="M22 86h56v-6H22z" ${S}/>`,
+    // เบี้ย A-Math สองตัว ตัวเลขกับเครื่องหมาย มีแต้มมุมล่าง
+    amath: `<rect x="8" y="22" width="48" height="48" rx="7" ${S}/>
+      <text x="30" y="58" font-size="34" text-anchor="middle" fill="currentColor" font-family="Chakra Petch" font-weight="700">7</text>
+      <text x="49" y="66" font-size="11" text-anchor="middle" fill="currentColor" font-family="Chakra Petch" font-weight="700">2</text>
+      <rect x="46" y="40" width="46" height="46" rx="7" fill="var(--paper,#fff)" ${S.replace('fill="none"', '')}/>
+      <path d="M69 52v22M58 63h22" ${S}/>`,
     // หมากล้อม: จุดตัดกระดานกับหินดำขาว
     go: `<path d="M10 30h80M10 56h80M10 82h80M30 10v80M56 10v80M82 10v80" stroke="currentColor" stroke-width="3"/>
       <circle cx="30" cy="30" r="12" fill="currentColor"/>

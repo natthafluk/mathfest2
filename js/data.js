@@ -2,41 +2,45 @@
    เก็บใน localStorage (ใช้ร่วมกันระหว่างหน้านักเรียน index.html กับหลังบ้าน admin.html)
    ของจริงจะย้ายไป Supabase โดยคง API ชุดนี้ไว้ (ดู PLAN.md) */
 (function () {
-  const KEY = "mathfest2:v1";
+  const KEY = "mathfest2:v2";
 
+  /* ทุกรายการแข่งแบบคู่ (สมัครคนเดียวก็ได้) แข่งรายการละวัน ช่วงเย็นหลังเลิกเรียน */
   const FAMILIES = {
-    sudoku:   { name: "Sudoku",              color: "cobalt",   blurb: "เติมเลข 1–9 ให้ครบ ไม่ซ้ำแถว ไม่ซ้ำหลัก ไม่ซ้ำบล็อก ใครถูกครบและเร็วสุดชนะ" },
-    fastcalc: { name: "คิดเลขเร็ว",          color: "sun",      blurb: "สุ่มเลขโจทย์ 5 ตัวกับผลลัพธ์ 1 ตัว ใช้ + − × ÷ และวงเล็บให้ได้คำตอบ ภายในเวลาที่กำหนด" },
-    vedic:    { name: "เวทคณิต",             color: "flamingo", blurb: "คูณ หาร ยกกำลัง ถอดราก ด้วยเทคนิคคิดในใจแบบเวทคณิต เขียนแค่คำตอบ" },
-    thaichess:{ name: "หมากรุกไทย",          color: "mint",     blurb: "แข่งแบบแพ้คัดออก เดินหมากตามกติกาหมากรุกไทย นับศักดิ์ตามกติกาสากลของสมาคม" },
-    go:       { name: "หมากล้อม",            color: "ink",      blurb: "กระดาน 9×9 ล้อมพื้นที่ให้ได้มากกว่าคู่แข่ง แข่งแบบพบกันหมดในกลุ่ม" },
-    quiz:     { name: "ตอบปัญหาคณิตศาสตร์",   color: "tangerine",blurb: "ทีมละ 2 คน ตอบคำถามบนจอทีละข้อ รอบคัดเลือกเขียนตอบ รอบชิงกดออด" },
-    rubik:    { name: "รูบิค",               color: "sky",      blurb: "รูบิค 3×3 จับเวลา 5 ครั้ง ตัดเร็วสุดและช้าสุด แล้วหาค่าเฉลี่ย 3 ครั้งที่เหลือ" },
+    sudoku:   { name: "Sudoku",             color: "cobalt",    blurb: "เติมเลข 1–9 ให้ครบ ไม่ซ้ำแถว ไม่ซ้ำหลัก ไม่ซ้ำบล็อก คู่ไหนถูกครบและเร็วสุดชนะ" },
+    fastcalc: { name: "คิดเลขเร็ว",         color: "sun",       blurb: "สุ่มเลขโจทย์ 5 ตัวกับผลลัพธ์ 1 ตัว ใช้ + − × ÷ และวงเล็บให้ได้คำตอบ ภายในเวลาที่กำหนด" },
+    amath:    { name: "A-Math",             color: "tile",      blurb: "ต่อเบี้ยตัวเลขและเครื่องหมายบนกระดานให้เป็นสมการที่ถูกต้อง เก็บแต้มจากช่องพิเศษ" },
+    vedic:    { name: "เวทคณิต",            color: "flamingo",  blurb: "คูณ หาร ยกกำลัง ถอดราก ด้วยเทคนิคคิดในใจแบบเวทคณิต เขียนแค่คำตอบ" },
+    thaichess:{ name: "หมากรุกไทย",         color: "mint",      blurb: "แข่งแบบแพ้คัดออก คู่หนึ่งผลัดกันลงกระดานคนละเกม นับแต้มรวมของคู่" },
+    go:       { name: "หมากล้อม",           color: "ink",       blurb: "กระดาน 9×9 ล้อมพื้นที่ให้ได้มากกว่าคู่แข่ง คู่หนึ่งผลัดกันลงคนละเกม" },
+    rubik:    { name: "รูบิค",              color: "sky",       blurb: "รูบิค 3×3 จับเวลา ตัดเร็วสุดและช้าสุดออก เฉลี่ยที่เหลือ ใช้เวลาเฉลี่ยของคู่" },
+    quiz:     { name: "ตอบปัญหาคณิตศาสตร์",  color: "tangerine", blurb: "ตอบคำถามบนจอทีละข้อ รอบคัดเลือกเขียนตอบ รอบชิงกดออด แยกแข่งทีละชั้น" },
   };
 
   const J = [1, 2, 3], S = [4, 5, 6];
-  const D = "2027-01-15";
-  const E = (id, family, level, grades, start, end, room, teacher, extra = {}) => ({
-    id, family, level, grades, date: D, start, end, room, teacher,
-    teamSize: 1, capacity: 30, open: true, ...extra,
+  /* วันแข่งของแต่ละรายการ (ลำดับเดียวกับ FAMILIES) */
+  const DAY = { sudoku: "2027-01-13", fastcalc: "2027-01-14", amath: "2027-01-15", vedic: "2027-01-18",
+                thaichess: "2027-01-19", go: "2027-01-20", rubik: "2027-01-21", quiz: "2027-01-22" };
+  const E = (id, family, level, grades, room, teacher, extra = {}) => ({
+    id, family, level, grades, date: DAY[family], start: "16:00", end: "17:30", room, teacher,
+    teamSize: 2, minSize: 1, capacity: 20, open: true, ...extra,
   });
 
   const EVENTS = [
-    E("sudoku-j",   "sudoku",   "ม.ต้น", J, "09:00", "10:00", "ห้อง 341 อาคาร 3", "t2"),
-    E("sudoku-s",   "sudoku",   "ม.ปลาย", S, "10:30", "11:30", "ห้อง 341 อาคาร 3", "t2"),
-    E("fastcalc-j", "fastcalc", "ม.ต้น", J, "09:00", "10:00", "ห้อง 342 อาคาร 3", "t3"),
-    E("fastcalc-s", "fastcalc", "ม.ปลาย", S, "10:30", "11:30", "ห้อง 342 อาคาร 3", "t3"),
-    E("vedic-j",    "vedic",    "ม.ต้น", J, "13:00", "14:00", "ห้อง 343 อาคาร 3", "t4"),
-    E("vedic-s",    "vedic",    "ม.ปลาย", S, "14:15", "15:15", "ห้อง 343 อาคาร 3", "t4"),
-    E("thaichess-j","thaichess","ม.ต้น", J, "09:00", "12:00", "ห้องสมุด ชั้น 2", "t5", { capacity: 32 }),
-    E("thaichess-s","thaichess","ม.ปลาย", S, "13:00", "15:30", "ห้องสมุด ชั้น 2", "t5", { capacity: 32 }),
-    E("go-j",       "go",       "ม.ต้น", J, "09:00", "12:00", "ห้อง 221 อาคาร 2", "t6", { capacity: 24 }),
-    ...[1, 2, 3, 4, 5, 6].map((g, i) =>
-      E("quiz-m" + g, "quiz", "ม." + g, [g], ["09:00","09:00","10:30","10:30","13:00","13:00"][i],
-        ["10:15","10:15","11:45","11:45","14:15","14:15"][i],
-        i % 2 ? "หอประชุม ฝั่ง B" : "หอประชุม ฝั่ง A", "t7", { teamSize: 2, capacity: 15 })),
-    E("rubik-j",    "rubik",    "ม.ต้น", J, "13:00", "14:00", "โถงอาคาร 1", "t8", { capacity: 25 }),
-    E("rubik-s",    "rubik",    "ม.ปลาย", S, "14:15", "15:15", "โถงอาคาร 1", "t8", { capacity: 25 }),
+    E("sudoku-j",    "sudoku",    "ม.ต้น",  J, "ห้อง 341 อาคาร 3", "t2"),
+    E("sudoku-s",    "sudoku",    "ม.ปลาย", S, "ห้อง 342 อาคาร 3", "t2"),
+    E("fastcalc-j",  "fastcalc",  "ม.ต้น",  J, "ห้อง 341 อาคาร 3", "t3"),
+    E("fastcalc-s",  "fastcalc",  "ม.ปลาย", S, "ห้อง 342 อาคาร 3", "t3"),
+    E("amath-j",     "amath",     "ม.ต้น",  J, "ห้องสมุด ชั้น 2", "t9", { capacity: 16 }),
+    E("amath-s",     "amath",     "ม.ปลาย", S, "ห้องสมุด ชั้น 3", "t9", { capacity: 16 }),
+    E("vedic-j",     "vedic",     "ม.ต้น",  J, "ห้อง 343 อาคาร 3", "t4"),
+    E("vedic-s",     "vedic",     "ม.ปลาย", S, "ห้อง 344 อาคาร 3", "t4"),
+    E("thaichess-j", "thaichess", "ม.ต้น",  J, "ห้องสมุด ชั้น 2", "t5", { end: "18:00", capacity: 16 }),
+    E("thaichess-s", "thaichess", "ม.ปลาย", S, "ห้องสมุด ชั้น 3", "t5", { end: "18:00", capacity: 16 }),
+    E("go-j",        "go",        "ม.ต้น",  J, "ห้อง 221 อาคาร 2", "t6", { end: "18:00", capacity: 12 }),
+    E("rubik-j",     "rubik",     "ม.ต้น",  J, "โถงอาคาร 1", "t8", { end: "16:45" }),
+    E("rubik-s",     "rubik",     "ม.ปลาย", S, "โถงอาคาร 1", "t8", { start: "16:50", end: "17:40" }),
+    ...[1, 2, 3, 4, 5, 6].map((g) =>
+      E("quiz-m" + g, "quiz", "ม." + g, [g], (g <= 3 ? "หอประชุม ฝั่ง A แถว " : "หอประชุม ฝั่ง B แถว ") + (((g - 1) % 3) + 1), "t7", { capacity: 12 })),
   ];
 
   /* ชื่อครูเป็นตัวอย่าง แก้ได้ในหลังบ้าน */
@@ -49,6 +53,7 @@
     { id: "t6", name: "ครูนันทนา", pin: "5555", role: "teacher" },
     { id: "t7", name: "ครูปรเมศวร์", pin: "6666", role: "teacher" },
     { id: "t8", name: "ครูวรรณิภา", pin: "7777", role: "teacher" },
+    { id: "t9", name: "ครูสิทธิชัย", pin: "8888", role: "teacher" },
   ];
 
   /* ลำดับขั้นของงาน ใช้คุมว่าหน้านักเรียนแสดงอะไร */
@@ -57,9 +62,9 @@
     { id: "open",    label: "เปิดรับสมัคร",     date: "2026-12-14" },
     { id: "closed",  label: "ปิดรับสมัคร",      date: "2027-01-08" },
     { id: "listed",  label: "ประกาศรายชื่อ",    date: "2027-01-12" },
-    { id: "live",    label: "วันแข่งขัน",       date: "2027-01-15" },
-    { id: "results", label: "ประกาศผล",        date: "2027-01-18" },
-    { id: "survey",  label: "ประเมินความพึงพอใจ", date: "2027-01-18" },
+    { id: "live",    label: "ช่วงแข่งขัน",      date: "2027-01-13" },
+    { id: "results", label: "ประกาศผล",        date: "2027-01-25" },
+    { id: "survey",  label: "ประเมินความพึงพอใจ", date: "2027-01-25" },
   ];
 
   const SETTINGS = {
@@ -70,9 +75,11 @@
     regOpen: "2026-12-14T08:00:00+07:00",
     regClose: "2027-01-08T16:30:00+07:00",
     listDate: "2027-01-12",
-    eventDate: "2027-01-15T08:30:00+07:00",
-    resultDate: "2027-01-18",
-    surveyClose: "2027-01-22",
+    eventDate: "2027-01-13T16:00:00+07:00",   /* วันแข่งวันแรก */
+    compEnd: "2027-01-22",                    /* วันแข่งวันสุดท้าย */
+    resultDate: "2027-01-25",
+    surveyClose: "2027-01-29",
+    maxPerStudent: 3,                         /* สมัครได้กี่รายการต่อคน */
   };
 
   /* ---------- สร้างข้อมูลตัวอย่าง (ชื่อสมมติ) ---------- */
@@ -99,10 +106,10 @@
       const fill = Math.floor(ev.capacity * (0.35 + r() * 0.6));
       for (let i = 0; i < fill; i++) {
         const g = pick(ev.grades);
-        const members = Array.from({ length: ev.teamSize }, () => student(g));
+        const members = Array.from({ length: r() < 0.7 ? 2 : 1 }, () => student(g));
         regs.push({
           id: "r" + n, code: "MF" + String(n).padStart(4, "0"), eventId: ev.id, members,
-          teamName: ev.teamSize > 1 ? "ทีม " + members[0].first : "",
+          teamName: "",
           createdAt: new Date(start + r() * 18 * 864e5).toISOString(), status: "registered",
         });
         n++;
@@ -130,7 +137,7 @@
       settings: { ...SETTINGS }, events: EVENTS, teachers: TEACHERS, regs, surveys,
       results,
       announcements: [
-        { id: "a1", at: "2026-12-10T09:00:00+07:00", pin: true, title: "เปิดรับสมัคร 14 ธ.ค. – 8 ม.ค.", body: "สมัครได้คนละไม่เกิน 2 รายการ และเวลาแข่งต้องไม่ชนกัน ระบบจะเตือนให้เองถ้าเวลาชน" },
+        { id: "a1", at: "2026-12-10T09:00:00+07:00", pin: true, title: "เปิดรับสมัคร 14 ธ.ค. – 8 ม.ค.", body: "ทุกรายการแข่งแบบคู่ มีคู่แล้วสมัครพร้อมกันได้เลย ยังไม่มีคู่ก็สมัครคนเดียวได้ แข่งรายการละวัน 16:00 น. หลังเลิกเรียน" },
         { id: "a2", at: "2026-12-10T09:05:00+07:00", pin: false, title: "รูบิคนำลูกมาเอง", body: "ผู้แข่งรูบิคนำรูบิค 3×3 มาเอง ลูกต้องไม่มีสติกเกอร์หรือรอยเขียนบอกสี" },
       ],
     };
@@ -164,13 +171,15 @@
     if (!ev) return "ไม่พบรายการแข่งนี้";
     if (state.settings.phase !== "open" || !ev.open) return "รายการนี้ปิดรับสมัครแล้ว";
     if (regsFor(eventId).length >= ev.capacity) return "รายการนี้เต็มแล้ว";
+    if (members.length < (ev.minSize || ev.teamSize) || members.length > ev.teamSize) return `รายการนี้สมัครได้ ${ev.minSize || ev.teamSize}–${ev.teamSize} คน`;
     for (const m of members) {
       if (!/^\d{5}$/.test(m.sid)) return "เลขประจำตัวนักเรียนต้องเป็นตัวเลข 5 หลัก";
       if (!m.first || !m.last) return "กรอกชื่อและนามสกุลให้ครบ";
       if (!ev.grades.includes(Number(m.grade))) return `${m.first} อยู่ ม.${m.grade} แต่รายการนี้รับ ${ev.level}`;
       const mine = state.regs.filter((r) => r.members.some((x) => x.sid === m.sid));
       if (mine.some((r) => r.eventId === eventId)) return `${m.first} สมัครรายการนี้ไว้แล้ว`;
-      if (mine.length >= 2) return `${m.first} สมัครครบ 2 รายการแล้ว`;
+      const max = state.settings.maxPerStudent || 3;
+      if (mine.length >= max) return `${m.first} สมัครครบ ${max} รายการแล้ว`;
       const clash = mine.map((r) => eventById(r.eventId)).find((o) => overlaps(o, ev));
       if (clash) return `${m.first} มีแข่ง${eventTitle(clash)} เวลา ${clash.start}–${clash.end} ชนกับรายการนี้`;
     }

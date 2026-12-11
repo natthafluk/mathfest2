@@ -129,15 +129,18 @@
 
   function heroText() {
     const st = S().settings, p = phase(), n = families().length, rg = compRange();
-    const lines = {
-      soon: ["สัปดาห์คณิตศาสตร์กำลังมา", `แข่ง ${n} ประเภท รายการละวัน ${rg} หลังเลิกเรียน เปิดรับสมัคร ${MF.thaiDate(st.regOpen, { long: true })}`],
-      open: ["หาคู่ เลือกสนาม แล้วลงชื่อเลย", `แข่ง ${n} ประเภท รายการละวัน ${rg} เวลา 16:00 น. แข่งเป็นคู่ ยังไม่มีคู่ก็สมัครคนเดียวได้`],
-      closed: ["ปิดรับสมัครแล้ว", `ครูกำลังจัดห้องแข่ง ประกาศรายชื่อ ${MF.thaiDate(st.listDate, { long: true })}`],
-      listed: ["รายชื่อผู้แข่งออกแล้ว", `เช็กชื่อ ห้อง และวันแข่งของตัวเองได้ที่ "ของฉัน" เริ่มแข่ง ${MF.thaiDate(st.eventDate, { long: true })}`],
-      live: ["ช่วงแข่งขันมาแล้ว", "แข่งรายการละวัน 16:00 น. ดูวันและห้องของตัวเอง แล้วมาถึงก่อนเวลา 15 นาที"],
-      results: ["ผลการแข่งขันออกแล้ว", "ขอบคุณทุกคนที่มาลงสนาม ดูผลทุกรายการได้เลย"],
-      survey: ["ช่วยบอกเราหน่อย ปีหน้าจะได้ดีกว่านี้", "ใช้เวลาไม่ถึง 1 นาที ไม่ต้องใส่ชื่อ"],
+    const d = (iso) => MF.thaiDate(iso);
+    const status = {
+      soon: `เปิดรับสมัคร ${d(st.regOpen)}`,
+      open: `เปิดรับสมัครถึง ${d(st.regClose)} 16:30 น.`,
+      closed: `ปิดรับสมัครแล้ว ประกาศรายชื่อ ${d(st.listDate)}`,
+      listed: `รายชื่อออกแล้ว เริ่มแข่ง ${d(st.eventDate)}`,
+      live: "ช่วงแข่งขัน มาถึงห้องก่อนเวลา 15 นาที",
+      results: "ประกาศผลแล้ว ขอบคุณทุกคนที่มาลงสนาม",
+      survey: "ช่วยตอบแบบประเมินสั้น ๆ ไม่ต้องใส่ชื่อ",
     }[p];
+    const lines = ["เทศกาลคณิตศาสตร์ ประจำปี 2570",
+      `ชวนมาเล่นเกมคิดเลข เกมกระดาน และปริศนาตัวเลข ${n} สนาม หลังเลิกเรียน ${rg} จะมาเป็นคู่หรือมาคนเดียวก็ได้ เก่งแค่ไหนก็ลงสนามได้`];
     const cta = {
       soon: [`<a class="btn sun" href="#/events">ดูรายการแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
       open: [`<a class="btn sun" href="#/events">สมัครแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
@@ -147,7 +150,7 @@
       results: [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/survey">ทำแบบประเมิน</a>`],
       survey: [`<a class="btn sun" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`],
     }[p];
-    return `<div class="hero-copy"><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
+    return `<div class="hero-copy"><span class="hero-status">${esc(status)}</span><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
   }
 
   /* ---------- กำหนดการ: ส่วนที่ 1 ช่วงงาน ---------- */

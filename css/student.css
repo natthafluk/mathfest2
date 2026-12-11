@@ -124,7 +124,6 @@ html, body { overflow-x: clip; }
 .hero.off * { animation-play-state: paused !important; }
 
 .hero-copy { margin-top: 28px; }
-.hero-status { display: inline-block; margin-bottom: 12px; padding: 5px 12px; border-radius: 999px; background: var(--sun, #ffcc29); color: #0d1b5e; font-size: 14px; font-weight: 600; }
 .hero-copy h1 { font-size: clamp(30px, 8.4vw, 44px); color: #fff; text-wrap: balance; }
 .hero-copy p { margin-top: 10px; color: #dfe4ff; max-width: 36ch; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }

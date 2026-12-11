@@ -129,18 +129,18 @@
 
   function heroText() {
     const st = S().settings, p = phase(), n = families().length, rg = compRange();
-    const d = (iso) => MF.thaiDate(iso);
+    const d = (iso) => MF.thaiDate(iso, { long: true }).replace(" ", "\u00a0");
     const status = {
       soon: `เปิดรับสมัคร ${d(st.regOpen)}`,
-      open: `เปิดรับสมัครถึง ${d(st.regClose)} 16:30 น.`,
+      open: `เปิดรับสมัครถึง ${d(st.regClose)}`,
       closed: `ปิดรับสมัครแล้ว ประกาศรายชื่อ ${d(st.listDate)}`,
-      listed: `รายชื่อออกแล้ว เริ่มแข่ง ${d(st.eventDate)}`,
-      live: "ช่วงแข่งขัน มาถึงห้องก่อนเวลา 15 นาที",
-      results: "ประกาศผลแล้ว ขอบคุณทุกคนที่มาลงสนาม",
-      survey: "ช่วยตอบแบบประเมินสั้น ๆ ไม่ต้องใส่ชื่อ",
+      listed: "ประกาศรายชื่อผู้เข้าแข่งขันแล้ว",
+      live: "อยู่ระหว่างการแข่งขัน",
+      results: "ประกาศผลการแข่งขันแล้ว",
+      survey: "ขอเชิญตอบแบบประเมินความพึงพอใจ",
     }[p];
     const lines = ["เทศกาลคณิตศาสตร์ ประจำปี 2570",
-      `ชวนมาเล่นเกมคิดเลข เกมกระดาน และปริศนาตัวเลข ${n} สนาม หลังเลิกเรียน ${rg} จะมาเป็นคู่หรือมาคนเดียวก็ได้ เก่งแค่ไหนก็ลงสนามได้`];
+      `การแข่งขันทักษะคณิตศาสตร์ ${n} รายการ ${rg} 2570 เวลา 16.00 น. ${status}`];
     const cta = {
       soon: [`<a class="btn sun" href="#/events">ดูรายการแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
       open: [`<a class="btn sun" href="#/events">สมัครแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
@@ -150,7 +150,7 @@
       results: [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/survey">ทำแบบประเมิน</a>`],
       survey: [`<a class="btn sun" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`],
     }[p];
-    return `<div class="hero-copy"><span class="hero-status">${esc(status)}</span><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
+    return `<div class="hero-copy"><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
   }
 
   /* ---------- กำหนดการ: ส่วนที่ 1 ช่วงงาน ---------- */

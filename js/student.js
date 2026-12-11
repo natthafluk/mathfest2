@@ -150,7 +150,7 @@
       results: [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/survey">ทำแบบประเมิน</a>`],
       survey: [`<a class="btn sun" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`],
     }[p];
-    return `<div class="hero-copy"><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
+    return `<div class="hero-copy"><p class="hero-school">${esc(S().settings.school)}</p><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
   }
 
   /* ---------- กำหนดการ: ส่วนที่ 1 ช่วงงาน ---------- */

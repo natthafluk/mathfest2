@@ -176,16 +176,32 @@ html, body { overflow-x: clip; }
 .mine-dot.nx { background: var(--cobalt); }
 
 /* หน้ากำหนดการ: แต่ละวัน */
-.dayblock { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1.5px solid var(--line); }
-.dayblock .d { text-align: center; padding: 6px 0; border: 2px solid var(--ink); border-radius: 10px; background: var(--c); color: var(--c-on); align-self: start; }
-.dayblock .d b { display: block; font: 700 26px/1 var(--f-display); }
-.dayblock .d small { font-size: 12px; }
-.dayblock h3 { font-size: 19px; }
-.dayblock .meta { font-size: 14px; color: var(--ink-2); }
-.dayblock ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.dayblock li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: var(--r-s); background: var(--white); font-size: 14px; }
-.dayblock li.mine { border: 2px solid var(--flamingo); }
-.dayblock li b { font-family: var(--f-display); }
+/* กำหนดการแบบสมุด: วันที่ตัวใหญ่ซ้าย รายการเรียงเวลาขวา */
+.agenda { margin-top: 6px; }
+.ag-month { font-size: 15px; color: var(--ink-2); margin: 18px 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.ag-day { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 10px; padding: 8px 0; }
+.ag-date { text-align: center; align-self: start; position: sticky; top: 10px; }
+.ag-date b { display: block; font-size: 34px; line-height: 1; }
+.ag-date span { display: block; font-size: 13px; color: var(--ink-2); }
+.ag-day.next .ag-date b { color: var(--cobalt); }
+.ag-day.next .ag-date::after { content: "ถัดไป"; display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: var(--cobalt); color: #fff; font: 600 11px var(--f-display); }
+.ag-list { list-style: none; margin: 0; padding: 0; background: var(--white); border: 2px solid var(--ink); border-radius: var(--r-s); box-shadow: 3px 3px 0 var(--ink); overflow: hidden; }
+.ag-list li + li { border-top: 1.5px dashed var(--line); }
+.ag-item { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 9px 12px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; background: none; border: 0; border-left: 5px solid var(--c); }
+.ag-item:active { background: var(--paper); }
+.ag-item:focus-visible { outline: 3px solid var(--cobalt); outline-offset: -3px; }
+.ag-time { display: grid; font-size: 16px; font-weight: 700; line-height: 1.1; min-width: 3em; }
+.ag-time small { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.ag-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--c); color: var(--c-on); border: 1.5px solid var(--ink); }
+.ag-tx { display: grid; min-width: 0; }
+.ag-tx b { font: 600 15px/1.25 var(--f-display); }
+.ag-tx small { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ag-me { font: 600 12px var(--f-display); padding: 3px 8px; border-radius: 999px; background: var(--flamingo); color: #fff; white-space: nowrap; }
+.ag-item.mine { background: color-mix(in srgb, var(--flamingo) 8%, white); }
+/* ตัวอย่างคำถามแบบประเมินก่อนเปิดให้ตอบ */
+.sv-preview { opacity: .75; pointer-events: none; }
+.lv-row .muted { color: var(--ink-2); font-size: 14px; }
 
 /* ประกาศ */
 .notice { padding: 14px 16px; border-left: 6px solid var(--flamingo); background: var(--white); border-radius: 0 var(--r-s) var(--r-s) 0; }
@@ -255,8 +271,6 @@ html, body { overflow-x: clip; }
 }
 .lv-row h4 { font-size: 18px; }
 .lv-row p { font-size: 13px; color: var(--ink-2); }
-.seat { height: 6px; border-radius: 3px; background: var(--paper); margin-top: 8px; overflow: hidden; }
-.seat i { display: block; height: 100%; background: var(--c); border-right: 2px solid var(--ink); }
 .lv-row .btn { min-height: 42px; padding: 0 16px; font-size: 15px; }
 
 /* ฟอร์มสมัคร */

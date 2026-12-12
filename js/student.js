@@ -9,12 +9,15 @@
   const getMe = () => { try { return JSON.parse(localStorage.getItem(ME_KEY)) || []; } catch (e) { return []; } };
   const addMe = (sid) => { const m = getMe().filter((x) => x !== sid); m.unshift(sid); try { localStorage.setItem(ME_KEY, JSON.stringify(m.slice(0, 4))); } catch (e) {} };
 
-  const phase = () => S().settings.phase;
+  const phase = () => MF.phase();
   const pIdx = () => MF.phaseIndex();
   const atLeast = (id) => pIdx() >= MF.phaseIndex(id);
   const families = () => Object.keys(MF.FAMILIES);
   const eventsOf = (f) => S().events.filter((e) => e.family === f);
-  const seatsLeft = (ev) => ev.capacity - MF.regsFor(ev.id).length;
+  const D = (iso, o) => MF.thaiDate(iso, o);
+  /* รุ่นของรายการในวันหนึ่ง: ถ้าแข่งครบทุกรุ่นในวันเดียวกันไม่ต้องบอกรุ่น */
+  const famLabel = (f, evs) => MF.FAMILIES[f].name + (evs.length < eventsOf(f).length ? " " + evs.map((e) => e.level).join(", ") : "");
+  const famDates = (f) => [...new Set(eventsOf(f).map((e) => e.date))].sort();
   const color = (f) => "c-" + MF.FAMILIES[f].color;
 
   function toast(msg) {
@@ -28,12 +31,12 @@
     [null, null, null, null, null, null, null],
     ["M", "A", "T", "H", null, null, null],
     [null, null, null, "F", "E", "S", "T"],
-    [null, "2", "5", "7", "0", null, null],
+    [null, ...String(MF.state.settings.year).split(""), null, null],
     [null, null, null, null, null, null, null],
   ];
   const TILE_C = ["cobalt", "flamingo", "sun", "mint", "sky", "tangerine", "cobalt"];
   /* แต้มมุมเบี้ยแบบ A-Math */
-  const PTS = { M: 3, A: 1, T: 1, H: 4, F: 4, E: 1, S: 1, 2: 1, 5: 2, 7: 2, 0: 1 };
+  const PTS = { M: 3, A: 1, T: 1, H: 4, F: 4, E: 1, S: 1, 0: 1, 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2 };
 
   function board() {
     let html = "";
@@ -44,7 +47,7 @@
         : `<span class="front">${SYM[(r * 5 + c * 7 + 3) % SYM.length]}</span>`;
       html += `<button class="tile ${ch ? "word" : "dim"}" style="--d:${(r + c) * 70}ms" tabindex="-1" aria-hidden="true"><span class="back">${sym}</span>${front}</button>`;
     }));
-    return `<div class="board" id="board" role="img" aria-label="MATHFEST 2570">${html}</div>`;
+    return `<div class="board" id="board" role="img" aria-label="MATHFEST ${MF.state.settings.year}">${html}</div>`;
   }
 
   /* ฉากหลังของส่วนบน: ตารางกราฟเลื่อนช้า ๆ สูตรคณิตไหลผ่าน และสติกเกอร์ประจำรายการลอยรอบกระดาน */
@@ -90,20 +93,17 @@
     S().events.forEach((e) => (days[e.date] ||= []).push(e));
     return Object.keys(days).sort().map((d) => ({ date: d, events: days[d], fams: [...new Set(days[d].map((e) => e.family))] }));
   }
-  const startOf = (e) => new Date(`${e.date}T${e.start}:00+07:00`).getTime();
+  const startOf = (e) => MF.evStart(e);
   const nextEvent = () => S().events.filter((e) => startOf(e) > Date.now()).sort((a, b) => startOf(a) - startOf(b))[0];
-  function compRange() {
-    const st = S().settings, a = new Date(st.eventDate), b = new Date(st.compEnd);
-    const mon = (d) => d.toLocaleDateString("th-TH", { month: "short" });
-    return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`;
-  }
+  const compRange = () => MF.dateRange(MF.compStart(), MF.compEnd());
+  const firstStart = () => Math.min(...S().events.map(startOf));
 
   function countdownTarget() {
     const st = S().settings;
     switch (phase()) {
       case "soon": return { at: st.regOpen, label: "เปิดรับสมัครในอีก" };
       case "open": return { at: st.regClose, label: "ปิดรับสมัครในอีก" };
-      case "closed": case "listed": return { at: st.eventDate, label: "เริ่มแข่งวันแรกในอีก" };
+      case "closed": case "listed": return { at: firstStart(), label: "เริ่มแข่งวันแรกในอีก" };
       case "live": { const n = nextEvent(); return n ? { at: startOf(n), label: `รายการถัดไป ${MF.FAMILIES[n.family].name} ในอีก` } : null; }
       default: return null;
     }
@@ -129,7 +129,7 @@
 
   function heroText() {
     const st = S().settings, p = phase(), n = families().length, rg = compRange();
-    const d = (iso) => MF.thaiDate(iso, { long: true }).replace(" ", "\u00a0");
+    const d = (iso) => D(iso, { long: true });
     const status = {
       soon: `เปิดรับสมัคร ${d(st.regOpen)}`,
       open: `เปิดรับสมัครถึง ${d(st.regClose)}`,
@@ -139,8 +139,8 @@
       results: "ประกาศผลการแข่งขันแล้ว",
       survey: "ขอเชิญตอบแบบประเมินความพึงพอใจ",
     }[p];
-    const lines = ["เทศกาลคณิตศาสตร์ ประจำปี 2570",
-      `การแข่งขันทักษะคณิตศาสตร์ ${n} รายการ ${rg} 2570 เวลา 16.00 น. ${status}`];
+    const lines = [`เทศกาลคณิตศาสตร์ ประจำปี ${st.year}`,
+      `การแข่งขันทักษะคณิตศาสตร์ ${n} รายการ ${rg} เวลา 16.00 น. ${status}`];
     const cta = {
       soon: [`<a class="btn sun" href="#/events">ดูรายการแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
       open: [`<a class="btn sun" href="#/events">สมัครแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
@@ -155,13 +155,14 @@
 
   /* ---------- กำหนดการ: ส่วนที่ 1 ช่วงงาน ---------- */
   function milestones() {
-    const st = S().settings, cur = pIdx(), dm = (iso) => MF.thaiDate(iso);
+    const st = S().settings, cur = pIdx(), dm = (iso) => D(iso);
+    const hm = (iso) => new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
     const rows = [
-      { p: "open", d: st.regOpen, t: "เปิดรับสมัคร", s: `${dm(st.regOpen)} – ${dm(st.regClose)} 16:30 น.` },
-      { p: "listed", d: st.listDate, t: "ประกาศรายชื่อและห้องแข่ง", s: dm(st.listDate) },
-      { p: "live", d: st.eventDate, t: "แข่งขัน รายการละวัน", s: `${compRange()} เวลา 16:00 น.` },
-      { p: "results", d: st.resultDate, t: "ประกาศผล", s: dm(st.resultDate) },
-      { p: "survey", d: st.resultDate, t: "แบบประเมิน", s: `${dm(st.resultDate)} – ${dm(st.surveyClose)}` },
+      { p: "open", t: "เปิดรับสมัคร", s: `${dm(st.regOpen)} – ${dm(st.regClose)} ${hm(st.regClose)}${"\u00a0"}น.` },
+      { p: "listed", t: "ประกาศรายชื่อและห้องแข่ง", s: dm(st.listDate) },
+      { p: "live", t: "แข่งขัน", s: `${compRange()} หลังเลิกเรียน` },
+      { p: "results", t: "ประกาศผล", s: dm(st.resultDate) },
+      { p: "survey", t: "แบบประเมิน", s: MF.dateRange(String(st.surveyOpen || st.resultDate).slice(0, 10), String(st.surveyClose).slice(0, 10)) },
     ];
     return `<ol class="miles">${rows.map((r) => {
       const now = r.p === phase(), cls = now ? "now" : cur > MF.phaseIndex(r.p) ? "done" : "";
@@ -174,13 +175,13 @@
     const mine = new Set(getMe().flatMap((sid) => MF.findBySid(sid).map((r) => r.eventId)));
     const nx = nextEvent();
     return `<div class="days" id="days">${compDays().map((d) => {
-      const dt = new Date(d.date + "T12:00:00+07:00"), f = d.fams[0], ev0 = d.events[0];
+      const dt = new Date(d.date + "T12:00:00+07:00"), f = d.fams[0], ev0 = d.events.slice().sort((a, b) => a.start.localeCompare(b.start))[0];
       const isMine = d.events.some((e) => mine.has(e.id)), isNext = nx && nx.date === d.date;
       return `<button class="day ${color(f)} ${isNext ? "next" : ""}" data-fam="${f}">
         <span class="wd">${dt.toLocaleDateString("th-TH", { weekday: "short" })}</span>
         <b class="num">${dt.getDate()}</b><span class="mo">${dt.toLocaleDateString("th-TH", { month: "short" })}</span>
         <span class="dg">${MF.glyph(f, 30)}</span>
-        <span class="nm">${d.fams.map((x) => MF.FAMILIES[x].name).join(", ")}</span>
+        <span class="nm">${d.fams.map((x) => famLabel(x, d.events.filter((e) => e.family === x))).join(", ")}</span>
         <span class="tm">${ev0.start} น.</span>
         ${isMine ? `<span class="mine-dot">ของฉัน</span>` : isNext ? `<span class="mine-dot nx">ถัดไป</span>` : ""}
       </button>`;
@@ -191,16 +192,17 @@
     const a = [...S().announcements].sort((x, y) => (y.pin - x.pin) || (new Date(y.at) - new Date(x.at))).slice(0, 3);
     if (!a.length) return "";
     return `<section class="sec"><div class="sec-h"><h2>ประกาศ</h2></div>${a.map((n) => `
-      <article class="notice"><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small>${MF.thaiDate(n.at, { long: true })}</small></article>`).join("")}</section>`;
+      <article class="notice"><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small>${D(n.at, { long: true })}</small></article>`).join("")}</section>`;
   }
 
   function ticketHTML(f) {
-    const F = MF.FAMILIES[f], evs = eventsOf(f), e0 = evs[0];
-    const dt = MF.thaiDate(e0.date, { weekday: true }).replace("วัน", "");
+    const F = MF.FAMILIES[f], evs = eventsOf(f), ds = famDates(f);
+    const when = ds.length === 1 ? `${D(ds[0], { weekday: true, year: false })} ${evs[0].start}${"\u00a0"}น.`
+      : evs.map((e) => `${e.level} ${D(e.date, { year: false })}`).join(" · ");
     return `<button class="ticket ${color(f)}" data-fam="${f}">
       <span class="stub">${MF.glyph(f, 52)}</span>
-      <span class="body"><h3>${F.name}</h3><p>${dt} ${e0.start} น.</p>
-      <span class="levels">${evs.map((e) => `<span class="lv ${seatsLeft(e) <= 0 ? "full" : ""}">${e.level}</span>`).join("")}</span></span>
+      <span class="body"><h3>${F.name}</h3><p>${when}</p>
+      <span class="levels">${evs.map((e) => `<span class="lv">${e.level}</span>`).join("")}</span></span>
     </button>`;
   }
 
@@ -252,20 +254,21 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 
   function eventSheet(f) {
-    const F = MF.FAMILIES[f], evs = eventsOf(f), p = phase();
+    const F = MF.FAMILIES[f], evs = eventsOf(f), p = phase(), oneDay = famDates(f).length === 1;
     const rows = evs.map((e) => {
-      const n = MF.regsFor(e.id).length, left = e.capacity - n;
+      const n = MF.regsFor(e.id).length;
       let action = "";
-      if (p === "open") action = e.open && left > 0 ? `<button class="btn primary" data-reg="${e.id}">สมัคร</button>` : `<span class="tag">${left <= 0 ? "เต็มแล้ว" : "ปิดรับ"}</span>`;
+      if (p === "open") action = e.open ? `<button class="btn primary" data-reg="${e.id}">สมัคร</button>` : `<span class="tag">ปิดรับ</span>`;
       else if (atLeast("listed")) action = `<button class="btn" data-list="${e.id}">รายชื่อ</button>`;
       return `<div class="lv-row"><div><h4>${e.level}</h4>
-        <p>${e.start}–${e.end} น. ${esc(e.room)}</p>
-        <p>${p === "open" || p === "soon" ? `ว่าง ${Math.max(0, left)} จาก ${e.capacity} ที่` : `ผู้แข่ง ${n} ทีม`}</p>
-        <div class="seat"><i style="width:${Math.min(100, n / e.capacity * 100)}%"></i></div></div>${action}</div>`;
+        ${oneDay ? "" : `<p><b>${D(e.date, { long: true, weekday: true })}</b></p>`}
+        <p>${e.start}–${e.end}${"\u00a0"}น. ${esc(e.room)}</p>
+        <p class="muted">ครูผู้ดูแล ${esc(MF.teacherNames(e))}</p>
+        <p class="muted">${p === "soon" ? "ยังไม่เปิดรับสมัคร" : `สมัครแล้ว ${n} ทีม`}</p></div>${action}</div>`;
     }).join("");
     openSheet(`<div class="${color(f)}">
       <div class="ev-head"><span class="ev-badge">${MF.glyph(f, 44)}</span><div><h2 id="sheet-title" tabindex="-1">${F.name}</h2>
-      <p>${MF.thaiDate(evs[0].date, { long: true, weekday: true })} ${evs[0].start} น.</p></div></div>
+      <p>${oneDay ? `${D(evs[0].date, { long: true, weekday: true })} ${evs[0].start}${"\u00a0"}น.` : `ม.ต้นและม.ปลายแข่งคนละวัน ดูวันของแต่ละรุ่นด้านล่าง`}</p></div></div>
       <p class="pair-note">แข่งเป็นคู่ ยังไม่มีคู่ก็สมัครคนเดียวได้</p>
       <p class="blurb">${F.blurb}</p>
       <div class="lv-list">${rows}</div></div>`, () => { if (location.hash.startsWith("#/event/")) location.hash = "#/events"; });
@@ -277,7 +280,7 @@
     const ev = MF.eventById(id), regs = MF.regsFor(id).slice().sort((a, b) => a.code.localeCompare(b.code));
     sheetBody.innerHTML = `<div class="${color(ev.family)}">
       <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2 tabindex="-1">${MF.eventTitle(ev)}</h2>
-      <p>${ev.start}–${ev.end} น. ${esc(ev.room)}</p></div></div>
+      <p>${D(ev.date, { long: true })} ${ev.start}–${ev.end}${"\u00a0"}น. ${esc(ev.room)}</p></div></div>
       <div class="field" style="margin-top:14px"><span>ค้นหาชื่อ</span><input class="input" id="q" placeholder="พิมพ์ชื่อหรือเลขประจำตัว"></div>
       <ol id="names" style="padding-left:1.6em;margin:14px 0 0"></ol>
       <button class="btn" style="margin-top:16px" data-back="${ev.family}">กลับ</button></div>`;
@@ -301,7 +304,7 @@
       <label class="field"><span>ชื่อ</span><input class="input" name="first${i}" required></label></div>
       <label class="field"><span>นามสกุล</span><input class="input" name="last${i}" required></label>
       <div class="row">${g}
-        <label class="field"><span>ห้อง</span><input class="input num" name="room${i}" inputmode="numeric" maxlength="2" required></label>
+        <label class="field"><span>ห้อง</span><select class="select" name="room${i}" required><option value="">–</option>${Array.from({ length: 13 }, (_, k) => `<option value="${k + 1}">${k + 1}</option>`).join("")}</select></label>
         <label class="field"><span>เลขที่</span><input class="input num" name="no${i}" inputmode="numeric" maxlength="2" required></label></div></div>`;
   }
 
@@ -309,7 +312,7 @@
     const ev = MF.eventById(id);
     sheetBody.innerHTML = `<div class="${color(ev.family)}">
       <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2 tabindex="-1">สมัคร${MF.eventTitle(ev)}</h2>
-      <p>${MF.thaiDate(ev.date, { long: true })} ${ev.start}–${ev.end} น.</p></div></div>
+      <p>${D(ev.date, { long: true, weekday: true })} ${ev.start}–${ev.end}${"\u00a0"}น.</p></div></div>
       <form class="form" id="rf" novalidate>
         ${memberFields(0, ev)}
         ${ev.teamSize > 1 ? `<div class="mate-toggle" id="mateBox">
@@ -361,7 +364,7 @@
     return `<article class="pass ${color(ev.family)} ${isNew ? "new" : ""}">
       <div class="top"><div><h3>${MF.eventTitle(ev)}</h3><small>${reg.members.map((m) => esc(m.first)).join(" และ ")}</small></div>${MF.glyph(ev.family, 44)}</div>
       <dl><dt>รหัสสมัคร</dt><dd class="code num">${reg.code}</dd>
-        <dt>วันแข่ง</dt><dd>${MF.thaiDate(ev.date, { long: true, weekday: true })}</dd>
+        <dt>วันแข่ง</dt><dd>${D(ev.date, { long: true, weekday: true })}</dd>
         <dt>เวลา</dt><dd>${ev.start}–${ev.end} น. รายงานตัว 15 นาทีก่อนแข่ง</dd>
         <dt>สถานที่</dt><dd>${atLeast("listed") ? esc(ev.room) : esc(ev.room) + " (ยืนยันอีกครั้งวันประกาศรายชื่อ)"}</dd>
         <span class="stamp">${st}</span></dl>${rank}</article>`;
@@ -377,19 +380,31 @@
   }
 
   /* ================= SCHEDULE ================= */
+  /* แบบสมุดกำหนดการ: วันที่ตัวใหญ่ด้านซ้าย รายการของวันนั้นเรียงตามเวลาด้านขวา แยกหัวเดือน */
+  function agenda(mine) {
+    const nx = nextEvent(); let month = "";
+    return compDays().map((d) => {
+      const dt = new Date(d.date + "T12:00:00+07:00");
+      const mo = dt.toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+      const head = mo !== month ? `<h3 class="ag-month">${(month = mo)}</h3>` : "";
+      const evs = d.events.slice().sort((x, y) => x.start.localeCompare(y.start) || x.grades[0] - y.grades[0]);
+      return `${head}<div class="ag-day ${nx && nx.date === d.date ? "next" : ""}">
+        <div class="ag-date"><b class="num">${dt.getDate()}</b><span>${dt.toLocaleDateString("th-TH", { weekday: "short" })}</span></div>
+        <ul class="ag-list">${evs.map((e) => `<li><button class="ag-item ${color(e.family)} ${mine.has(e.id) ? "mine" : ""}" data-fam="${e.family}">
+          <span class="ag-time num">${e.start}<small>${e.end}</small></span>
+          <span class="ag-ic">${MF.glyph(e.family, 26)}</span>
+          <span class="ag-tx"><b>${MF.eventTitle(e)}</b><small>${esc(e.room)}</small></span>
+          ${mine.has(e.id) ? `<span class="ag-me">ของฉัน</span>` : ""}</button></li>`).join("")}</ul></div>`;
+    }).join("");
+  }
   function schedule() {
     const mine = new Set(getMe().flatMap((sid) => MF.findBySid(sid).map((r) => r.eventId)));
     view.innerHTML = `
-      <div class="page-h"><h1>กำหนดการ</h1><p>ช่วงงานทั้งหมด และวันแข่งของแต่ละรายการ</p></div>
+      <div class="page-h"><h1>กำหนดการ</h1><p>ช่วงงานทั้งหมด และวันแข่งของแต่ละรุ่น</p></div>
       ${milestones()}
-      <section class="sec"><div class="sec-h"><h2>วันแข่งแต่ละรายการ</h2></div>
-        <p class="sub-p">แข่งรายการละวัน หลังเลิกเรียน มาถึงก่อนเวลา 15 นาที${mine.size ? " กรอบสีชมพูคือรายการที่คุณสมัคร" : ""}</p>
-        ${compDays().map((d) => { const dt = new Date(d.date + "T12:00:00+07:00"), f = d.fams[0];
-          return `<div class="dayblock ${color(f)}"><div class="d"><b>${dt.getDate()}</b><small>${dt.toLocaleDateString("th-TH", { month: "short" })}</small></div>
-          <div><h3>${d.fams.map((x) => MF.FAMILIES[x].name).join(", ")}</h3>
-          <p class="meta">${dt.toLocaleDateString("th-TH", { weekday: "long" })} ${d.events[0].start} น.</p>
-          <ul>${d.events.map((e) => `<li class="${mine.has(e.id) ? "mine" : ""}"><b>${e.level}</b><span>${e.start}–${e.end} น. ${esc(e.room)}</span></li>`).join("")}</ul>
-          <button class="btn" style="margin-top:10px;min-height:40px;font-size:14px" data-fam="${f}">กติกาและ${phase() === "open" ? "สมัคร" : "รายชื่อ"}</button></div></div>`; }).join("")}
+      <section class="sec"><div class="sec-h"><h2>วันแข่ง</h2></div>
+        <p class="sub-p">แข่งหลังเลิกเรียน มาถึงห้องก่อนเวลา 15 นาที แตะรายการเพื่อดูกติกา${mine.size ? " รายการที่มีป้าย “ของฉัน” คือรายการที่คุณสมัครไว้" : ""}</p>
+        <div class="agenda">${agenda(mine)}</div>
       </section>${footHTML()}`;
   }
 
@@ -398,7 +413,7 @@
     const st = S().settings;
     if (!atLeast("results")) {
       view.innerHTML = `<div class="page-h"><h1>ผลการแข่ง</h1></div>
-        <div class="locked">${MF.glyph("quiz", 64)}<h2>ประกาศ ${MF.thaiDate(st.resultDate, { long: true })}</h2>
+        <div class="locked">${MF.glyph("quiz", 64)}<h2>ประกาศ ${D(st.resultDate, { long: true })}</h2>
         <p>ผลทุกรายการจะขึ้นที่นี่พร้อมกัน ระหว่างนี้ฝึกซ้อมไว้ก่อน</p></div>${footHTML()}`;
       return;
     }
@@ -422,30 +437,35 @@
   }
 
   /* ================= SURVEY ================= */
-  const QS = [["overall", "ภาพรวมของงานนี้"], ["org", "การจัดงาน ตรงเวลา ไม่สับสน"], ["fun", "ความสนุกและท้าทาย"], ["venue", "ห้องแข่งและอุปกรณ์"], ["staff", "ครูและทีมงาน"]];
+  /* คำถามมาจากหลังบ้าน (S().survey) ช่วงก่อนเปิดแสดงตัวอย่างคำถามให้ดูก่อน */
+  const SV = () => S().survey;
+  function surveyQuestions(disabled) {
+    const c = SV(), dis = disabled ? " disabled" : "";
+    return `<div class="q"><h3>คุณมางานในฐานะ</h3><div class="filter" style="margin:10px 0 0">${c.roles.map((r, i) => `<button type="button" class="chip" data-role="${esc(r)}" aria-pressed="${!i}"${dis}>${esc(r)}</button>`).join("")}</div></div>
+      ${c.questions.map((q) => `<div class="q"><h3>${esc(q.text)}</h3><div class="scale" data-k="${esc(q.id)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-v="${n}" aria-pressed="false" aria-label="${n} คะแนน"${dis}>${n}</button>`).join("")}</div>
+        <div class="scale-ends"><span>ต้องปรับปรุง</span><span>ดีมาก</span></div></div>`).join("")}
+      ${c.askFavorite ? `<div class="q"><h3>ชอบรายการไหนที่สุด</h3><div class="favs">${families().map((f) => `<button type="button" class="${color(f)}" data-fav="${f}" aria-pressed="false"${dis}>${MF.glyph(f, 30)}${MF.FAMILIES[f].name}</button>`).join("")}</div></div>` : ""}
+      ${c.commentLabel ? `<div class="q"><label class="field"><span>${esc(c.commentLabel)}</span><textarea class="textarea" name="comment" maxlength="300"${dis}></textarea></label></div>` : ""}`;
+  }
   function survey() {
+    const st = S().settings;
     if (!atLeast("results")) {
-      view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1></div><div class="locked">${MF.glyph("fastcalc", 64)}
-        <h2>เปิด ${MF.thaiDate(S().settings.resultDate, { long: true })}</h2><p>หลังวันแข่ง กลับมาบอกเราหน่อยว่าเป็นอย่างไร</p></div>${footHTML()}`;
+      view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>เปิดให้ตอบ ${D(st.surveyOpen || st.resultDate, { long: true })} – ${D(st.surveyClose, { long: true })} ด้านล่างคือคำถามที่จะถาม</p></div>
+        <div class="sv-preview" aria-label="ตัวอย่างคำถาม">${surveyQuestions(true)}</div>${footHTML()}`;
       return;
     }
-    if (localStorage.getItem("mathfest2:surveyed")) {
+    if (localStorage.getItem("mathfest2:surveyed:" + st.year)) {
       view.innerHTML = `<div class="page-h"><h1>ขอบคุณที่ตอบ</h1><p>คำตอบของคุณถูกส่งถึงครูแล้ว ปีหน้าเจอกันใหม่</p></div>
         <div class="hero-cta"><a class="btn primary" href="#/results">ดูผลการแข่ง</a></div>${footHTML()}`;
       return;
     }
-    const ans = { ratings: {}, favorite: null };
-    view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>แตะคะแนน 1–5 ไม่ต้องใส่ชื่อ</p></div>
-      <form id="sv">
-        <div class="q"><h3>คุณมางานในฐานะ</h3><div class="filter" style="margin:10px 0 0">${["ผู้แข่งขัน", "ผู้ชม", "ทีมงาน"].map((r, i) => `<button type="button" class="chip" data-role="${r}" aria-pressed="${!i}">${r}</button>`).join("")}</div></div>
-        ${QS.map(([k, l]) => `<div class="q"><h3>${l}</h3><div class="scale" data-k="${k}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-v="${n}" aria-pressed="false" aria-label="${n} คะแนน">${n}</button>`).join("")}</div>
-          <div class="scale-ends"><span>ต้องปรับปรุง</span><span>ดีมาก</span></div></div>`).join("")}
-        <div class="q"><h3>ชอบรายการไหนที่สุด</h3><div class="favs">${families().map((f) => `<button type="button" class="${color(f)}" data-fav="${f}" aria-pressed="false">${MF.glyph(f, 30)}${MF.FAMILIES[f].name}</button>`).join("")}</div></div>
-        <div class="q"><label class="field"><span>อยากบอกอะไรครูอีกไหม</span><textarea class="textarea" name="comment" maxlength="300"></textarea></label></div>
+    const ans = { ratings: {}, favorite: null }, QS = SV().questions;
+    view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>${esc(SV().intro)}</p></div>
+      <form id="sv">${surveyQuestions(false)}
         <div id="serr" style="margin-top:14px"></div>
         <button class="btn primary" style="margin-top:16px;width:100%">ส่งแบบประเมิน</button>
       </form>${footHTML()}`;
-    let role = "ผู้แข่งขัน";
+    let role = SV().roles[0] || "";
     view.querySelectorAll("[data-role]").forEach((b) => b.onclick = () => { role = b.dataset.role; view.querySelectorAll("[data-role]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
     view.querySelectorAll(".scale button").forEach((b) => b.onclick = () => {
       const k = b.parentElement.dataset.k; ans.ratings[k] = Number(b.dataset.v);
@@ -454,10 +474,10 @@
     view.querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => { ans.favorite = b.dataset.fav; view.querySelectorAll("[data-fav]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
     $("#sv").onsubmit = (e) => {
       e.preventDefault();
-      const miss = QS.filter(([k]) => !ans.ratings[k]);
-      if (miss.length) { $("#serr").innerHTML = `<p class="err shake" role="alert">ยังไม่ได้ให้คะแนน: ${miss.map((m) => m[1]).join(", ")}</p>`; return; }
+      const miss = QS.filter((q) => !ans.ratings[q.id]);
+      if (miss.length) { $("#serr").innerHTML = `<p class="err shake" role="alert">ยังไม่ได้ให้คะแนน: ${miss.map((q) => esc(q.text)).join(", ")}</p>`; return; }
       S().surveys.push({ at: Date.now(), role, grade: null, ratings: ans.ratings, favorite: ans.favorite, comment: new FormData(e.target).get("comment") || "" });
-      MF.save(); try { localStorage.setItem("mathfest2:surveyed", "1"); } catch (_) {}
+      MF.save(); try { localStorage.setItem("mathfest2:surveyed:" + st.year, "1"); } catch (_) {}
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); survey(); toast("ส่งแบบประเมินแล้ว");
     };
   }
@@ -481,12 +501,12 @@
   /* ================= FOOTER ================= */
   function footHTML() {
     const st = S().settings;
-    return `<footer class="foot"><b>${esc(st.eventName)}</b><br>${esc(st.dept)} ${esc(st.school)}
+    return `<footer class="foot"><b>${esc(MF.title())}</b><br>${esc(st.dept)} ${esc(st.school)}
       <div class="demo"><span>ทดลองดูช่วง</span><select id="demo-phase" aria-label="สลับช่วงงานสำหรับทดลอง">${MF.PHASES.map((p) => `<option value="${p.id}" ${p.id === phase() ? "selected" : ""}>${p.label}</option>`).join("")}</select></div>
       <p style="margin-top:8px">ตัวสลับนี้มีเฉพาะ prototype ของจริงครูเปลี่ยนช่วงจาก<a href="admin.html">หลังบ้าน</a></p></footer>`;
   }
   document.addEventListener("change", (e) => {
-    if (e.target.id === "demo-phase") { S().settings.phase = e.target.value; MF.save(); toast("เปลี่ยนเป็นช่วง " + MF.PHASES[MF.phaseIndex()].label); }
+    if (e.target.id === "demo-phase") { S().settings.phaseMode = "manual"; S().settings.phase = e.target.value; MF.save(); toast("เปลี่ยนเป็นช่วง " + MF.PHASES[MF.phaseIndex()].label); }
   });
 
   /* ================= ROUTER ================= */
@@ -515,5 +535,6 @@
   window.addEventListener("hashchange", route);
   // ข้อมูลเปลี่ยนจากแท็บหลังบ้าน: วาดหน้าใหม่ (ยกเว้นตอนกำลังกรอกฟอร์มใน sheet)
   MF.subscribe(() => { if (sheet.hidden) { const y = scrollY; (routes[location.hash.replace(/^#\/?/, "").split("/")[0]] || home)(); scrollTo(0, y); } });
+  document.title = MF.title();
   route();
 })();

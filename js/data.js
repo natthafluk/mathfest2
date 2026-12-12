@@ -2,7 +2,7 @@
    เก็บใน localStorage (ใช้ร่วมกันระหว่างหน้านักเรียน index.html กับหลังบ้าน admin.html)
    ของจริงจะย้ายไป Supabase โดยคง API ชุดนี้ไว้ (ดู PLAN.md) */
 (function () {
-  const KEY = "mathfest2:v2";
+  const KEY = "mathfest2:v3";
 
   /* ทุกรายการแข่งแบบคู่ (สมัครคนเดียวก็ได้) แข่งรายการละวัน ช่วงเย็นหลังเลิกเรียน */
   const FAMILIES = {
@@ -20,9 +20,10 @@
   /* วันแข่งของแต่ละรายการ (ลำดับเดียวกับ FAMILIES) */
   const DAY = { sudoku: "2027-01-13", fastcalc: "2027-01-14", amath: "2027-01-15", vedic: "2027-01-18",
                 thaichess: "2027-01-19", go: "2027-01-20", rubik: "2027-01-21", quiz: "2027-01-22" };
-  const E = (id, family, level, grades, room, teacher, extra = {}) => ({
-    id, family, level, grades, date: DAY[family], start: "16:00", end: "17:30", room, teacher,
-    teamSize: 2, minSize: 1, capacity: 20, open: true, ...extra,
+  /* ไม่จำกัดจำนวนผู้สมัคร  ครูผู้ดูแลมีได้หลายคน (teachers)  ม.ต้นกับม.ปลายตั้งวันต่างกันได้ (date ของแต่ละรุ่น) */
+  const E = (id, family, level, grades, room, teachers, extra = {}) => ({
+    id, family, level, grades, date: DAY[family], start: "16:00", end: "17:30", room, teachers: [].concat(teachers),
+    teamSize: 2, minSize: 1, open: true, ...extra,
   });
 
   const EVENTS = [
@@ -30,17 +31,17 @@
     E("sudoku-s",    "sudoku",    "ม.ปลาย", S, "ห้อง 342 อาคาร 3", "t2"),
     E("fastcalc-j",  "fastcalc",  "ม.ต้น",  J, "ห้อง 341 อาคาร 3", "t3"),
     E("fastcalc-s",  "fastcalc",  "ม.ปลาย", S, "ห้อง 342 อาคาร 3", "t3"),
-    E("amath-j",     "amath",     "ม.ต้น",  J, "ห้องสมุด ชั้น 2", "t9", { capacity: 16 }),
-    E("amath-s",     "amath",     "ม.ปลาย", S, "ห้องสมุด ชั้น 3", "t9", { capacity: 16 }),
+    E("amath-j",     "amath",     "ม.ต้น",  J, "ห้องสมุด ชั้น 2", ["t9", "t3"]),
+    E("amath-s",     "amath",     "ม.ปลาย", S, "ห้องสมุด ชั้น 3", ["t9", "t3"]),
     E("vedic-j",     "vedic",     "ม.ต้น",  J, "ห้อง 343 อาคาร 3", "t4"),
-    E("vedic-s",     "vedic",     "ม.ปลาย", S, "ห้อง 344 อาคาร 3", "t4"),
-    E("thaichess-j", "thaichess", "ม.ต้น",  J, "ห้องสมุด ชั้น 2", "t5", { end: "18:00", capacity: 16 }),
-    E("thaichess-s", "thaichess", "ม.ปลาย", S, "ห้องสมุด ชั้น 3", "t5", { end: "18:00", capacity: 16 }),
-    E("go-j",        "go",        "ม.ต้น",  J, "ห้อง 221 อาคาร 2", "t6", { end: "18:00", capacity: 12 }),
+    E("vedic-s",     "vedic",     "ม.ปลาย", S, "ห้อง 344 อาคาร 3", "t4", { date: "2027-01-19" }),
+    E("thaichess-j", "thaichess", "ม.ต้น",  J, "ห้องสมุด ชั้น 2", "t5", { end: "18:00" }),
+    E("thaichess-s", "thaichess", "ม.ปลาย", S, "ห้องสมุด ชั้น 3", ["t5", "t6"], { end: "18:00" }),
+    E("go-j",        "go",        "ม.ต้น",  J, "ห้อง 221 อาคาร 2", "t6", { end: "18:00" }),
     E("rubik-j",     "rubik",     "ม.ต้น",  J, "โถงอาคาร 1", "t8", { end: "16:45" }),
     E("rubik-s",     "rubik",     "ม.ปลาย", S, "โถงอาคาร 1", "t8", { start: "16:50", end: "17:40" }),
     ...[1, 2, 3, 4, 5, 6].map((g) =>
-      E("quiz-m" + g, "quiz", "ม." + g, [g], (g <= 3 ? "หอประชุม ฝั่ง A แถว " : "หอประชุม ฝั่ง B แถว ") + (((g - 1) % 3) + 1), "t7", { capacity: 12 })),
+      E("quiz-m" + g, "quiz", "ม." + g, [g], (g <= 3 ? "หอประชุม ฝั่ง A แถว " : "หอประชุม ฝั่ง B แถว ") + (((g - 1) % 3) + 1), g <= 3 ? ["t7", "t2"] : ["t7"])),
   ];
 
   /* ชื่อครูเป็นตัวอย่าง แก้ได้ในหลังบ้าน */
@@ -58,28 +59,44 @@
 
   /* ลำดับขั้นของงาน ใช้คุมว่าหน้านักเรียนแสดงอะไร */
   const PHASES = [
-    { id: "soon",    label: "เร็ว ๆ นี้",       date: "2026-12-14" },
-    { id: "open",    label: "เปิดรับสมัคร",     date: "2026-12-14" },
-    { id: "closed",  label: "ปิดรับสมัคร",      date: "2027-01-08" },
-    { id: "listed",  label: "ประกาศรายชื่อ",    date: "2027-01-12" },
-    { id: "live",    label: "ช่วงแข่งขัน",      date: "2027-01-13" },
-    { id: "results", label: "ประกาศผล",        date: "2027-01-25" },
-    { id: "survey",  label: "ประเมินความพึงพอใจ", date: "2027-01-25" },
+    { id: "soon",    label: "เร็ว ๆ นี้" },
+    { id: "open",    label: "เปิดรับสมัคร" },
+    { id: "closed",  label: "ปิดรับสมัคร" },
+    { id: "listed",  label: "ประกาศรายชื่อ" },
+    { id: "live",    label: "ช่วงแข่งขัน" },
+    { id: "results", label: "ประกาศผล" },
+    { id: "survey",  label: "ประเมินความพึงพอใจ" },
   ];
 
   const SETTINGS = {
-    eventName: "MathFest 2570",
+    eventName: "MathFest",
+    year: 2570,                               /* ปี พ.ศ. ที่จัด เปลี่ยนตอนเริ่มปีใหม่ */
     school: "โรงเรียนศรีอยุธยา ในพระอุปถัมภ์ฯ",
     dept: "กลุ่มสาระการเรียนรู้คณิตศาสตร์",
+    phaseMode: "manual",                      /* manual = ครูกดเปลี่ยนเอง  auto = เปลี่ยนตามวันที่ตั้งไว้ */
     phase: "open",
     regOpen: "2026-12-14T08:00:00+07:00",
     regClose: "2027-01-08T16:30:00+07:00",
     listDate: "2027-01-12",
-    eventDate: "2027-01-13T16:00:00+07:00",   /* วันแข่งวันแรก */
-    compEnd: "2027-01-22",                    /* วันแข่งวันสุดท้าย */
     resultDate: "2027-01-25",
+    surveyOpen: "2027-01-25",
     surveyClose: "2027-01-29",
-    maxPerStudent: 3,                         /* สมัครได้กี่รายการต่อคน */
+    /* ช่วงแข่งขันคำนวณจากวันแข่งของแต่ละรุ่นเอง ไม่ต้องตั้งซ้ำ */
+  };
+
+  /* คำถามแบบประเมิน แก้ได้ในหลังบ้าน (ให้คะแนน 1–5) */
+  const SURVEY = {
+    intro: "แตะคะแนน 1–5 ไม่ต้องใส่ชื่อ",
+    roles: ["ผู้แข่งขัน", "ผู้ชม", "ทีมงาน"],
+    questions: [
+      { id: "overall", text: "ภาพรวมของงานนี้" },
+      { id: "org", text: "การจัดงาน ตรงเวลา ไม่สับสน" },
+      { id: "fun", text: "ความสนุกและท้าทาย" },
+      { id: "venue", text: "ห้องแข่งและอุปกรณ์" },
+      { id: "staff", text: "ครูและทีมงาน" },
+    ],
+    askFavorite: true,
+    commentLabel: "อยากบอกอะไรครูอีกไหม",
   };
 
   /* ---------- สร้างข้อมูลตัวอย่าง (ชื่อสมมติ) ---------- */
@@ -97,16 +114,24 @@
       used.add(sid);
       const fn = pick(FIRST);
       return { sid, prefix: grade <= 3 ? (FIRST.indexOf(fn) < 16 ? "ด.ช." : "ด.ญ.") : (FIRST.indexOf(fn) < 16 ? "นาย" : "นางสาว"),
-               first: fn, last: pick(LAST), grade, room: 1 + Math.floor(r() * 12), no: 1 + Math.floor(r() * 40) };
+               first: fn, last: pick(LAST), grade, room: 1 + Math.floor(r() * 13), no: 1 + Math.floor(r() * 40) };
     };
     const regs = [];
     let n = 1;
     const start = new Date("2026-12-14T08:00:00+07:00").getTime();
+    /* นักเรียนชุดหนึ่งสมัครหลายรายการ บางคนเปลี่ยนคู่ในแต่ละรายการ */
+    const pool = {}; [1, 2, 3, 4, 5, 6].forEach((g) => (pool[g] = Array.from({ length: 6 }, () => student(g))));
+    const person = (g, ev, taken) => {
+      if (r() < 0.3) { const c = pool[g].filter((p) => !taken.has(p.sid) && !regs.some((x) => x.eventId === ev.id && x.members.some((m) => m.sid === p.sid))
+        && !regs.some((x) => x.members.some((m) => m.sid === p.sid) && overlaps(EVENTS.find((e) => e.id === x.eventId), ev)));
+        if (c.length) return { ...pick(c) }; }
+      return student(g);
+    };
     for (const ev of EVENTS) {
-      const fill = Math.floor(ev.capacity * (0.35 + r() * 0.6));
+      const fill = 5 + Math.floor(r() * 12);
       for (let i = 0; i < fill; i++) {
-        const g = pick(ev.grades);
-        const members = Array.from({ length: r() < 0.7 ? 2 : 1 }, () => student(g));
+        const g = pick(ev.grades), taken = new Set();
+        const members = Array.from({ length: r() < 0.7 ? 2 : 1 }, () => { const p = person(g, ev, taken); taken.add(p.sid); return p; });
         regs.push({
           id: "r" + n, code: "MF" + String(n).padStart(4, "0"), eventId: ev.id, members,
           teamName: "",
@@ -118,8 +143,8 @@
     const surveys = Array.from({ length: 64 }, () => {
       const base = 3 + Math.floor(r() * 3);
       const c = () => Math.max(1, Math.min(5, base + (r() < .2 ? -1 : 0)));
-      return { at: new Date("2027-01-18T10:00:00+07:00").getTime() + Math.floor(r() * 3e8),
-               grade: 1 + Math.floor(r() * 6), role: "ผู้แข่งขัน",
+      return { at: new Date("2027-01-25T10:00:00+07:00").getTime() + Math.floor(r() * 3e8),
+               grade: 1 + Math.floor(r() * 6), role: pick(["ผู้แข่งขัน", "ผู้แข่งขัน", "ผู้ชม", "ทีมงาน"]),
                ratings: { overall: c(), org: c(), fun: c(), venue: c(), staff: c() },
                favorite: pick(Object.keys(FAMILIES)),
                comment: pick(["", "", "อยากให้มีรอบซ้อมก่อนแข่ง", "สนุกมาก ปีหน้ามาอีก", "ห้องแข่งร้อนไปหน่อย", "อยากให้มีหมากรุกสากลด้วย", "ประกาศผลไวดีครับ", "เวลาแข่งตรงกับคาบสอบย่อย"]) };
@@ -135,9 +160,9 @@
     });
     return {
       settings: { ...SETTINGS }, events: EVENTS, teachers: TEACHERS, regs, surveys,
-      results,
+      results, survey: JSON.parse(JSON.stringify(SURVEY)), archive: [],
       announcements: [
-        { id: "a1", at: "2026-12-10T09:00:00+07:00", pin: true, title: "เปิดรับสมัคร 14 ธ.ค. – 8 ม.ค.", body: "ทุกรายการแข่งแบบคู่ มีคู่แล้วสมัครพร้อมกันได้เลย ยังไม่มีคู่ก็สมัครคนเดียวได้ แข่งรายการละวัน 16:00 น. หลังเลิกเรียน" },
+        { id: "a1", at: "2026-12-10T09:00:00+07:00", pin: true, title: "เปิดรับสมัคร 14 ธ.ค. 2569 – 8 ม.ค. 2570", body: "ทุกรายการแข่งแบบคู่ มีคู่แล้วสมัครพร้อมกันได้เลย ยังไม่มีคู่ก็สมัครคนเดียวได้ สมัครได้หลายรายการ ถ้าเวลาแข่งไม่ชนกัน แข่งเวลา 16.00 น. หลังเลิกเรียน" },
         { id: "a2", at: "2026-12-10T09:05:00+07:00", pin: false, title: "รูบิคนำลูกมาเอง", body: "ผู้แข่งรูบิคนำรูบิค 3×3 มาเอง ลูกต้องไม่มีสติกเกอร์หรือรอยเขียนบอกสี" },
       ],
     };
@@ -160,17 +185,53 @@
   const fam = (ev) => FAMILIES[ev.family];
   const eventById = (id) => state.events.find((e) => e.id === id);
   const regsFor = (id) => state.regs.filter((r) => r.eventId === id);
-  const phaseIndex = (p = state.settings.phase) => PHASES.findIndex((x) => x.id === p);
+  /* ---------- ช่วงงานและวันที่ ---------- */
+  const evStart = (e) => new Date(`${e.date}T${e.start}:00+07:00`).getTime();
+  const compStart = () => state.events.map((e) => e.date).sort()[0];
+  const compEnd = () => state.events.map((e) => e.date).sort().slice(-1)[0];
+  const dayStart = (d) => new Date(String(d).slice(0, 10) + "T00:00:00+07:00").getTime();
+  /* วันเริ่มของแต่ละช่วง (ช่วง "แข่งขัน" เริ่มวันแข่งรุ่นแรก) */
+  function phaseStarts() {
+    const st = state.settings, first = state.events.slice().sort((a, b) => evStart(a) - evStart(b))[0];
+    return { soon: -Infinity, open: new Date(st.regOpen).getTime(), closed: new Date(st.regClose).getTime(), listed: dayStart(st.listDate),
+      live: first ? dayStart(first.date) : Infinity, results: dayStart(st.resultDate), survey: dayStart(st.surveyOpen || st.resultDate) };
+  }
+  function autoPhase(now = Date.now()) {
+    const s = phaseStarts(); let cur = "soon";
+    PHASES.forEach((p) => { if (s[p.id] <= now) cur = p.id; });
+    return cur;
+  }
+  const phase = () => (state.settings.phaseMode === "auto" ? autoPhase() : state.settings.phase);
+  const phaseIndex = (p = phase()) => PHASES.findIndex((x) => x.id === p);
+
+  /* วันที่ภาษาไทยมี พ.ศ. เสมอ (ยกเว้น year:false) และไม่ตัดบรรทัดกลางวันที่ */
+  const NB = "\u00a0", WJ = "\u2060"; /* WJ กันตัดบรรทัดที่ขีดช่วงวันที่ */
+  function thaiDate(iso, opt = {}) {
+    const d = new Date(String(iso).length === 10 ? iso + "T12:00:00+07:00" : iso);
+    const date = d.toLocaleDateString("th-TH", { day: "numeric", month: opt.long ? "long" : "short", year: opt.year === false ? undefined : "numeric" }).replace(/ /g, NB);
+    return opt.weekday ? d.toLocaleDateString("th-TH", { weekday: "long" }) + "ที่ " + date : date;
+  }
+  /* ช่วงวันที่ เช่น 13–22 ม.ค. 2570 */
+  function dateRange(a, b, opt = {}) {
+    const A = new Date(a + "T12:00:00+07:00"), B = new Date(b + "T12:00:00+07:00");
+    if (a === b) return thaiDate(a, opt);
+    const m = (d) => d.toLocaleDateString("th-TH", { month: opt.long ? "long" : "short" });
+    const y = (d) => d.toLocaleDateString("th-TH", { year: "numeric" }).replace(/\D/g, "");
+    const tail = (d) => `${m(d)}${opt.year === false ? "" : NB + y(d)}`.replace(/ /g, NB);
+    if (A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear()) return `${A.getDate()}${WJ}–${WJ}${B.getDate()}${NB}${tail(B)}`;
+    if (A.getFullYear() === B.getFullYear()) return `${A.getDate()}${NB}${m(A)} – ${B.getDate()}${NB}${tail(B)}`;
+    return `${thaiDate(a, opt)} – ${thaiDate(b, opt)}`;
+  }
   const fullName = (m) => `${m.prefix}${m.first} ${m.last}`;
   const eventTitle = (ev) => `${fam(ev).name} ${ev.level}`;
-  const overlaps = (a, b) => a.date === b.date && a.start < b.end && b.start < a.end;
+  const teacherNames = (ev) => (ev.teachers || []).map((id) => (state.teachers.find((t) => t.id === id) || {}).name).filter(Boolean).join(", ") || "ยังไม่กำหนด";
+  function overlaps(a, b) { return a.date === b.date && a.start < b.end && b.start < a.end; }
 
   /* ตรวจก่อนสมัคร คืนข้อความผิดพลาดแรกที่เจอ หรือ null */
   function checkRegistration(eventId, members) {
     const ev = eventById(eventId);
     if (!ev) return "ไม่พบรายการแข่งนี้";
-    if (state.settings.phase !== "open" || !ev.open) return "รายการนี้ปิดรับสมัครแล้ว";
-    if (regsFor(eventId).length >= ev.capacity) return "รายการนี้เต็มแล้ว";
+    if (phase() !== "open" || !ev.open) return "รายการนี้ปิดรับสมัครแล้ว";
     if (members.length < (ev.minSize || ev.teamSize) || members.length > ev.teamSize) return `รายการนี้สมัครได้ ${ev.minSize || ev.teamSize}–${ev.teamSize} คน`;
     for (const m of members) {
       if (!/^\d{5}$/.test(m.sid)) return "เลขประจำตัวนักเรียนต้องเป็นตัวเลข 5 หลัก";
@@ -178,8 +239,6 @@
       if (!ev.grades.includes(Number(m.grade))) return `${m.first} อยู่ ม.${m.grade} แต่รายการนี้รับ ${ev.level}`;
       const mine = state.regs.filter((r) => r.members.some((x) => x.sid === m.sid));
       if (mine.some((r) => r.eventId === eventId)) return `${m.first} สมัครรายการนี้ไว้แล้ว`;
-      const max = state.settings.maxPerStudent || 3;
-      if (mine.length >= max) return `${m.first} สมัครครบ ${max} รายการแล้ว`;
       const clash = mine.map((r) => eventById(r.eventId)).find((o) => overlaps(o, ev));
       if (clash) return `${m.first} มีแข่ง${eventTitle(clash)} เวลา ${clash.start}–${clash.end} ชนกับรายการนี้`;
     }
@@ -210,16 +269,30 @@
     return rows;
   }
 
+  /* เริ่มงานปีใหม่: เก็บข้อมูลปีนี้ไว้ในคลัง ล้างผู้สมัคร ผล ประกาศ แบบประเมิน แล้วเลื่อนวันทั้งหมดไป 1 ปี */
+  function startNewYear(newYear, shiftDates = true) {
+    const st = state.settings;
+    (state.archive ||= []).push({ year: st.year, eventName: st.eventName, savedAt: new Date().toISOString(),
+      events: JSON.parse(JSON.stringify(state.events)), regs: state.regs, results: state.results,
+      surveys: state.surveys, survey: state.survey, announcements: state.announcements });
+    const diff = Number(newYear) - Number(st.year);
+    const shift = (iso) => { if (!iso || !shiftDates || !diff) return iso; const y = Number(iso.slice(0, 4)) + diff; return y + iso.slice(4); };
+    ["regOpen", "regClose", "listDate", "resultDate", "surveyOpen", "surveyClose"].forEach((k) => (st[k] = shift(st[k])));
+    state.events.forEach((e) => (e.date = shift(e.date)));
+    st.year = Number(newYear); st.phase = "soon"; st.phaseMode = "manual";
+    state.regs = []; state.results = {}; state.surveys = []; state.announcements = [];
+    save();
+  }
+
   window.MF = {
     FAMILIES, PHASES,
     get state() { return state; },
     save, subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
     reset() { state = seed(); save(); },
-    fam, eventById, regsFor, phaseIndex, fullName, eventTitle, overlaps,
+    fam, eventById, regsFor, phase, autoPhase, phaseStarts, phaseIndex, fullName, eventTitle, teacherNames, overlaps,
+    compStart, compEnd, evStart, thaiDate, dateRange, startNewYear,
+    title: () => `${state.settings.eventName} ${state.settings.year}`,
     checkRegistration, register, ranking, lowerIsBetter,
     findBySid: (sid) => state.regs.filter((r) => r.members.some((m) => m.sid === sid)),
-    thaiDate(iso, opt = {}) {
-      return new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: opt.long ? "long" : "short", year: opt.year ? "numeric" : undefined, weekday: opt.weekday ? "long" : undefined });
-    },
   };
 })();

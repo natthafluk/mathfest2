@@ -2,7 +2,7 @@
    เก็บใน localStorage (ใช้ร่วมกันระหว่างหน้านักเรียน index.html กับหลังบ้าน admin.html)
    ของจริงจะย้ายไป Supabase โดยคง API ชุดนี้ไว้ (ดู PLAN.md) */
 (function () {
-  const KEY = "mathfest2:v3";
+  const KEY = "mathfest2:v4";
 
   /* ทุกรายการแข่งแบบคู่ (สมัครคนเดียวก็ได้) แข่งรายการละวัน ช่วงเย็นหลังเลิกเรียน */
   const FAMILIES = {
@@ -12,7 +12,7 @@
     vedic:    { name: "เวทคณิต",            color: "flamingo",  blurb: "คูณ หาร ยกกำลัง ถอดราก ด้วยเทคนิคคิดในใจแบบเวทคณิต เขียนแค่คำตอบ" },
     thaichess:{ name: "หมากรุกไทย",         color: "mint",      blurb: "แข่งแบบแพ้คัดออก คู่หนึ่งผลัดกันลงกระดานคนละเกม นับแต้มรวมของคู่" },
     go:       { name: "หมากล้อม",           color: "ink",       blurb: "กระดาน 9×9 ล้อมพื้นที่ให้ได้มากกว่าคู่แข่ง คู่หนึ่งผลัดกันลงคนละเกม" },
-    rubik:    { name: "รูบิค",              color: "sky",       blurb: "รูบิค 3×3 จับเวลา ตัดเร็วสุดและช้าสุดออก เฉลี่ยที่เหลือ ใช้เวลาเฉลี่ยของคู่" },
+    rubik:    { name: "รูบิค",              color: "sky",       blurb: "แข่งเดี่ยว รูบิค 3×3 จับเวลา 5 ครั้ง ตัดเร็วสุดและช้าสุดออก เฉลี่ยที่เหลือ" },
     quiz:     { name: "ตอบปัญหาคณิตศาสตร์",  color: "tangerine", blurb: "ตอบคำถามบนจอทีละข้อ รอบคัดเลือกเขียนตอบ รอบชิงกดออด แยกแข่งทีละชั้น" },
   };
 
@@ -38,8 +38,8 @@
     E("thaichess-j", "thaichess", "ม.ต้น",  J, "ห้องสมุด ชั้น 2", "t5", { end: "18:00" }),
     E("thaichess-s", "thaichess", "ม.ปลาย", S, "ห้องสมุด ชั้น 3", ["t5", "t6"], { end: "18:00" }),
     E("go-j",        "go",        "ม.ต้น",  J, "ห้อง 221 อาคาร 2", "t6", { end: "18:00" }),
-    E("rubik-j",     "rubik",     "ม.ต้น",  J, "โถงอาคาร 1", "t8", { end: "16:45" }),
-    E("rubik-s",     "rubik",     "ม.ปลาย", S, "โถงอาคาร 1", "t8", { start: "16:50", end: "17:40" }),
+    E("rubik-j",     "rubik",     "ม.ต้น",  J, "โถงอาคาร 1", "t8", { end: "16:45", teamSize: 1 }),
+    E("rubik-s",     "rubik",     "ม.ปลาย", S, "โถงอาคาร 1", "t8", { start: "16:50", end: "17:40", teamSize: 1 }),
     ...[1, 2, 3, 4, 5, 6].map((g) =>
       E("quiz-m" + g, "quiz", "ม." + g, [g], (g <= 3 ? "หอประชุม ฝั่ง A แถว " : "หอประชุม ฝั่ง B แถว ") + (((g - 1) % 3) + 1), g <= 3 ? ["t7", "t2"] : ["t7"])),
   ];
@@ -92,7 +92,7 @@
       { id: "overall", text: "ภาพรวมของงานนี้" },
       { id: "org", text: "การจัดงาน ตรงเวลา ไม่สับสน" },
       { id: "fun", text: "ความสนุกและท้าทาย" },
-      { id: "venue", text: "ห้องแข่งและอุปกรณ์" },
+      { id: "venue", text: "สถานที่และอุปกรณ์" },
       { id: "staff", text: "ครูและทีมงาน" },
     ],
     askFavorite: true,
@@ -131,7 +131,7 @@
       const fill = 5 + Math.floor(r() * 12);
       for (let i = 0; i < fill; i++) {
         const g = pick(ev.grades), taken = new Set();
-        const members = Array.from({ length: r() < 0.7 ? 2 : 1 }, () => { const p = person(g, ev, taken); taken.add(p.sid); return p; });
+        const members = Array.from({ length: ev.teamSize > 1 && r() < 0.7 ? 2 : 1 }, () => { const p = person(g, ev, taken); taken.add(p.sid); return p; });
         regs.push({
           id: "r" + n, code: "MF" + String(n).padStart(4, "0"), eventId: ev.id, members,
           teamName: "",
@@ -159,10 +159,10 @@
       results[ev.id] = { scores, published: i % 4 !== 3 };
     });
     return {
-      settings: { ...SETTINGS }, events: EVENTS, teachers: TEACHERS, regs, surveys,
+      settings: { ...SETTINGS }, families: JSON.parse(JSON.stringify(FAMILIES)), events: EVENTS, teachers: TEACHERS, regs, surveys,
       results, survey: JSON.parse(JSON.stringify(SURVEY)), archive: [],
       announcements: [
-        { id: "a1", at: "2026-12-10T09:00:00+07:00", pin: true, title: "เปิดรับสมัคร 14 ธ.ค. 2569 – 8 ม.ค. 2570", body: "ทุกรายการแข่งแบบคู่ มีคู่แล้วสมัครพร้อมกันได้เลย ยังไม่มีคู่ก็สมัครคนเดียวได้ สมัครได้หลายรายการ ถ้าเวลาแข่งไม่ชนกัน แข่งเวลา 16.00 น. หลังเลิกเรียน" },
+        { id: "a1", at: "2026-12-10T09:00:00+07:00", pin: true, title: "เปิดรับสมัคร 14 ธ.ค. 2569 – 8 ม.ค. 2570", body: "รายการแบบทีม 2 คน มีคู่แล้วสมัครพร้อมกันได้เลย ยังไม่มีคู่ก็สมัครคนเดียวไว้ก่อน แล้วเพิ่มชื่อคู่ทีหลังได้ รูบิคแข่งเดี่ยว สมัครได้หลายรายการถ้าเวลาแข่งไม่ชนกัน แข่งเวลา 16.00 น. หลังเลิกเรียน" },
         { id: "a2", at: "2026-12-10T09:05:00+07:00", pin: false, title: "รูบิคนำลูกมาเอง", body: "ผู้แข่งรูบิคนำรูบิค 3×3 มาเอง ลูกต้องไม่มีสติกเกอร์หรือรอยเขียนบอกสี" },
       ],
     };
@@ -182,7 +182,9 @@
   state = load();
   window.addEventListener("storage", (e) => { if (e.key === KEY) { state = load(); listeners.forEach((f) => f(state)); } });
 
-  const fam = (ev) => FAMILIES[ev.family];
+  /* รายการแข่ง (families) อยู่ใน state เพื่อให้หลังบ้านเพิ่ม/แก้ได้ */
+  const fams = () => state.families;
+  const fam = (ev) => fams()[ev.family] || { name: ev.family, color: "ink", blurb: "" };
   const eventById = (id) => state.events.find((e) => e.id === id);
   const regsFor = (id) => state.regs.filter((r) => r.eventId === id);
   /* ---------- ช่วงงานและวันที่ ---------- */
@@ -232,7 +234,7 @@
     const ev = eventById(eventId);
     if (!ev) return "ไม่พบรายการแข่งนี้";
     if (phase() !== "open" || !ev.open) return "รายการนี้ปิดรับสมัครแล้ว";
-    if (members.length < (ev.minSize || ev.teamSize) || members.length > ev.teamSize) return `รายการนี้สมัครได้ ${ev.minSize || ev.teamSize}–${ev.teamSize} คน`;
+    if (members.length < 1 || members.length > ev.teamSize) return ev.teamSize > 1 ? `รายการนี้สมัครได้ 1–${ev.teamSize} คน` : "รายการนี้แข่งเดี่ยว สมัครได้คนเดียว";
     for (const m of members) {
       if (!/^\d{5}$/.test(m.sid)) return "เลขประจำตัวนักเรียนต้องเป็นตัวเลข 5 หลัก";
       if (!m.first || !m.last) return "กรอกชื่อและนามสกุลให้ครบ";
@@ -255,6 +257,42 @@
       teamName, createdAt: new Date().toISOString(), status: "registered" };
     state.regs.push(reg); save();
     return { reg };
+  }
+
+  /* เพิ่มชื่อคู่ทีหลัง (สมัครคนเดียวไว้ก่อน) ตรวจกฎเดียวกับตอนสมัคร */
+  function addMember(regId, m) {
+    const reg = state.regs.find((r) => r.id === regId);
+    if (!reg) return { error: "ไม่พบใบสมัครนี้" };
+    const ev = eventById(reg.eventId);
+    if (reg.members.length >= ev.teamSize) return { error: "ทีมนี้ครบแล้ว" };
+    const others = state.regs; state.regs = others.filter((r) => r !== reg);
+    const err = checkRegistration(reg.eventId, [...reg.members, m]);
+    state.regs = others;
+    if (err) return { error: err };
+    reg.members.push({ ...m, grade: Number(m.grade), room: Number(m.room), no: Number(m.no) }); save();
+    return { reg };
+  }
+
+  /* ---------- เพิ่ม / ลบรายการแข่ง (หลังบ้าน) ---------- */
+  const COLORS = ["cobalt", "sun", "tile", "flamingo", "mint", "ink", "sky", "tangerine"];
+  const LEVEL_TEMPLATES = {
+    js: { label: "ม.ต้น และ ม.ปลาย", levels: [["ม.ต้น", [1, 2, 3]], ["ม.ปลาย", [4, 5, 6]]] },
+    j: { label: "ม.ต้น อย่างเดียว", levels: [["ม.ต้น", [1, 2, 3]]] },
+    s: { label: "ม.ปลาย อย่างเดียว", levels: [["ม.ปลาย", [4, 5, 6]]] },
+    each: { label: "แยกทีละชั้น ม.1–ม.6", levels: [1, 2, 3, 4, 5, 6].map((g) => ["ม." + g, [g]]) },
+    all: { label: "รวมทุกชั้น", levels: [["ม.1–6", [1, 2, 3, 4, 5, 6]]] },
+  };
+  function addFamily({ name, blurb = "", color = "cobalt", teamSize = 2, template = "js", date, start = "16:00", end = "17:30", room = "", teachers = [] }) {
+    const id = "f" + Date.now().toString(36);
+    state.families[id] = { name, color, blurb };
+    LEVEL_TEMPLATES[template].levels.forEach(([level, grades], i) => state.events.push({
+      id: `${id}-${i}`, family: id, level, grades, date, start, end, room, teachers: [...teachers], teamSize: Number(teamSize), minSize: 1, open: true }));
+    save(); return id;
+  }
+  function removeFamily(id) {
+    const ids = state.events.filter((e) => e.family === id).map((e) => e.id);
+    if (state.regs.some((r) => ids.includes(r.eventId))) return "ลบไม่ได้ รายการนี้มีผู้สมัครแล้ว";
+    state.events = state.events.filter((e) => e.family !== id); delete state.families[id]; save(); return null;
   }
 
   /* อันดับจากคะแนน: เรียงมาก→น้อย ยกเว้นรายการจับเวลา (รูบิค) เรียงน้อย→มาก คะแนนเท่ากันได้อันดับเท่ากัน */
@@ -285,7 +323,7 @@
   }
 
   window.MF = {
-    FAMILIES, PHASES,
+    get FAMILIES() { return state.families; }, PHASES, COLORS, LEVEL_TEMPLATES, addMember, addFamily, removeFamily,
     get state() { return state; },
     save, subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
     reset() { state = seed(); save(); },

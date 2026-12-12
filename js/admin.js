@@ -118,7 +118,7 @@
     { id: "regs", label: "ผู้สมัคร", render: vRegs, after: drawRegList },
     { id: "rosters", label: "ใบรายชื่อ", render: vRosters },
     { id: "results", label: "กรอกผล", render: vResults, after: afterResults },
-    { id: "announce", label: "ประกาศ", render: vAnnounce },
+    { id: "announce", label: "ประกาศ", render: vAnnounce, admin: true },
     { id: "survey", label: "แบบประเมิน", render: vSurvey },
     { id: "settings", label: "ตั้งค่า", render: vSettings, admin: true },
   ];
@@ -178,7 +178,6 @@
     const st = S().settings, evs = visibleEvents(), cur = MF.phaseIndex(), admin = isAdmin(), auto = st.phaseMode === "auto";
     const regs = evs.flatMap((e) => MF.regsFor(e.id));
     const sids = new Set(regs.flatMap((r) => r.members.map((m) => m.sid)));
-    const soloN = regs.filter((r) => r.members.length === 1).length;
     const steps = MF.PHASES.map((p, i) => {
       const cls = i < cur ? "done" : i === cur ? "cur" : "";
       const dt = phaseDateText(p.id);
@@ -197,7 +196,7 @@
       <div class="stats">
         <div class="stat"><b class="num">${regs.length}</b><span>ใบสมัคร</span></div>
         <div class="stat"><b class="num">${sids.size}</b><span>นักเรียน</span></div>
-        <div class="stat"><b class="num">${soloN}</b><span>สมัครคนเดียว (ยังไม่มีคู่)</span></div>
+        <div class="stat"><b class="num">${evs.length}</b><span>รายการแข่ง (รุ่น)</span></div>
         <div class="stat"><b class="num">${(S().surveys || []).length}</b><span>แบบประเมินที่ตอบแล้ว</span></div>
       </div>
       <div class="two">
@@ -205,7 +204,7 @@
           ${todoItems.length ? `<ul class="todo">${todoItems.map((t) => `<li><span class="dot ${t.lvl}"></span><span class="tx">${t.text}</span><a class="btn sm" href="${t.href}">${esc(t.go)}</a></li>`).join("")}</ul>`
             : '<p class="muted">ตอนนี้ไม่มีอะไรค้าง</p>'}</section>
         <section class="card"><h2>ช่วงแข่งขัน</h2>
-          <p>${MF.dateRange(MF.compStart(), MF.compEnd(), { long: true })} รายการละวัน</p>
+          <p>${MF.dateRange(MF.compStart(), MF.compEnd(), { long: true })}</p>
           <p class="muted small">ปิดรับสมัคร ${MF.thaiDate(String(st.regClose).slice(0, 10), { long: true, year: true })}</p></section>
       </div>
       <section><h2 class="sec-h">แต่ละรายการแข่ง</h2>
@@ -213,10 +212,10 @@
     </div>`;
   }
   function evCard(ev) {
-    const rs = MF.regsFor(ev.id), solo = rs.filter((r) => r.members.length === 1).length;
+    const rs = MF.regsFor(ev.id);
     return `<article class="evcard c-${MF.fam(ev).color}">
       <div>${chip(ev)}</div>
-      <div class="cnt"><span><b class="num">${rs.length}</b> ทีม${solo ? ` <span class="muted small">(คนเดียว ${solo})</span>` : ""}</span>${!ev.open ? '<span class="tag warn">ปิดรับ</span>' : ""}</div>
+      <div class="cnt"><span><b class="num">${rs.length}</b> ${ev.teamSize > 1 ? "ทีม" : "คน"}</span>${!ev.open ? '<span class="tag warn">ปิดรับ</span>' : ""}</div>
       <div class="meta"><span>${MF.thaiDate(ev.date, { year: false })} เวลา ${evTime(ev)}</span><span>${esc(ev.room)}</span><span>${esc(MF.teacherNames(ev))}</span></div></article>`;
   }
   function todos() {
@@ -232,7 +231,7 @@
       if (phase >= liveIdx && !(res && res.published)) {
         t.push({ lvl: scored ? "mid" : "hi", text: scored ? `${nm} กรอกผลแล้ว ${scored} คน ยังไม่ประกาศผล` : `${nm} ยังไม่ได้กรอกผล`, href: "#/results", go: "ไปกรอกผล" });
       }
-      clashesOf(ev).filter((o) => o.id > ev.id).forEach((o) => t.push({ lvl: "hi", text: `${nm} ใช้ห้องเดียวกับ ${esc(MF.eventTitle(o))} ในเวลาที่ทับกัน`, href: "#/events", go: "แก้ไข" }));
+      clashesOf(ev).filter((o) => o.id > ev.id).forEach((o) => t.push({ lvl: "hi", text: `${nm} ใช้สถานที่เดียวกับ ${esc(MF.eventTitle(o))} ในเวลาที่ทับกัน`, href: "#/events", go: "แก้ไข" }));
     });
     return t;
   }
@@ -240,47 +239,133 @@
   /* =====================================================================
      3. รายการแข่ง
      ===================================================================== */
+  const COLOR_TH = { cobalt: "น้ำเงิน", sun: "เหลือง", tile: "ครีม", flamingo: "ชมพู", mint: "เขียว", ink: "กรมท่า", sky: "ฟ้า", tangerine: "ส้ม" };
   function warnsHtml(ev) {
-    const w = clashesOf(ev).map((o) => `ห้องชน: ${esc(ev.room)} เวลา ${evTime(ev)} ทับกับ ${esc(MF.eventTitle(o))} (${evTime(o)})`);
+    const w = clashesOf(ev).map((o) => `สถานที่ชน: ${esc(ev.room)} เวลา ${evTime(ev)} ทับกับ ${esc(MF.eventTitle(o))} (${evTime(o)})`);
     return w.map((x) => `<div class="warn">${x}</div>`).join("");
   }
-  function vEvents() {
-    const admin = isAdmin(), evs = visibleEvents();
-    return `<div class="page-h"><h1>รายการแข่ง</h1><p>แก้แล้วบันทึกให้เองทันที ถ้าห้องเดียวกันมีเวลาทับกันจะมีแถบเตือน</p></div>
-    <div class="stack-y">${evs.map((ev) => `<article class="erow" data-ev="${ev.id}">
-      <div class="erow-h">${chip(ev)}<span class="muted small">สมัครแล้ว ${MF.regsFor(ev.id).length} ใบสมัคร</span><span class="sp"></span>
-        <label class="sw-row"><span class="switch"><input type="checkbox" data-chg="evf" data-f="open" ${ev.open ? "checked" : ""}><i></i></span><span>เปิดรับสมัคร</span></label></div>
-      <div class="fields">
-        <label class="field"><span>วันที่</span><input class="input" type="date" data-chg="evf" data-f="date" value="${esc(ev.date)}"></label>
-        <label class="field"><span>เริ่ม</span><input class="input" type="time" data-chg="evf" data-f="start" value="${esc(ev.start)}"></label>
-        <label class="field"><span>จบ</span><input class="input" type="time" data-chg="evf" data-f="end" value="${esc(ev.end)}"></label>
-        <label class="field wide"><span>ห้อง</span><input class="input" data-chg="evf" data-f="room" value="${esc(ev.room)}"></label>
-      </div>
-      <div class="field"><span>ครูผู้ดูแล</span>${admin
-        ? `<div class="tchips" role="group" aria-label="ครูผู้ดูแล">${S().teachers.map((t) => `<label class="tchip"><input type="checkbox" data-chg="evteach" data-id="${esc(t.id)}"${(ev.teachers || []).includes(t.id) ? " checked" : ""}><span>${esc(t.name)}</span></label>`).join("")}</div>
-          <small class="muted tnone" data-tnone${(ev.teachers || []).length ? " hidden" : ""}>ยังไม่กำหนด</small>`
-        : `<div class="tchips"><span class="tchip ro">${esc(MF.teacherNames(ev))}</span></div>`}</div>
-      <div class="warns" data-clash="${ev.id}">${warnsHtml(ev)}</div></article>`).join("") || '<div class="empty">คุณยังไม่ได้รับมอบหมายรายการแข่ง</div>'}</div>`;
+  const famChip = (id) => { const f = MF.FAMILIES[id] || { name: id, color: "ink" }; return `<span class="chip c-${f.color}">${MF.glyph(id, 18)}<span>${esc(f.name)}</span></span>`; };
+  const sizeLabel = (n) => (n > 1 ? `ทีม ${n} คน` : "เดี่ยว");
+  function famGroups() {
+    const m = new Map();
+    visibleEvents().forEach((e) => { if (!m.has(e.family)) m.set(e.family, []); m.get(e.family).push(e); });
+    const order = Object.keys(MF.FAMILIES);
+    return [...m].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
   }
-  function onEventField(t) {
-    const row = t.closest("[data-ev]"), ev = MF.eventById(row.dataset.ev), f = t.dataset.f;
-    if (!ev) return;
-    let v = t.type === "checkbox" ? t.checked : t.value.trim();
-    if (f === "room" && !v) { t.value = ev.room; toast("ห้องห้ามว่าง"); return; }
-    if ((f === "date" || f === "start" || f === "end") && !v) { t.value = ev[f]; return; }
-    if (f === "start" && v >= ev.end) { t.value = ev.start; toast("เวลาเริ่มต้องก่อนเวลาจบ"); return; }
-    if (f === "end" && v <= ev.start) { t.value = ev.end; toast("เวลาจบต้องหลังเวลาเริ่ม"); return; }
-    ev[f] = v; commit(); toast("บันทึกแล้ว");
-    $$("[data-clash]").forEach((n) => { const e = MF.eventById(n.dataset.clash); if (e) n.innerHTML = warnsHtml(e); });
+  function famCard(fid, evs, admin) {
+    const size = evs[0].teamSize, anyOpen = evs.some((e) => e.open), unit = size > 1 ? "ทีม" : "คน";
+    const rows = evs.map((ev) => `<tr><td class="lv-n" data-label="รุ่น"><b>${esc(ev.level)}</b>${ev.open ? "" : ' <span class="tag mini warn">ปิดรับ</span>'}</td>
+      <td class="lv-d" data-label="วันที่">${MF.thaiDate(ev.date, { weekday: true })}</td><td class="lv-t" data-label="เวลา">${esc(evTime(ev))}</td>
+      <td class="lv-p" data-label="สถานที่">${esc(ev.room)}</td><td class="lv-u" data-label="ครูผู้ดูแล">${esc(MF.teacherNames(ev))}</td>
+      <td class="lv-c" data-label="${size > 1 ? "ทีมที่สมัคร" : "ผู้สมัคร"}"><span><b>${MF.regsFor(ev.id).length}</b> ${unit}</span></td></tr>`).join("");
+    return `<article class="fcard" data-fam="${esc(fid)}">
+      <div class="fcard-h">${famChip(fid)}<span class="tag">${sizeLabel(size)}</span><span class="tag ${anyOpen ? "ok" : "warn"}">${anyOpen ? "เปิดรับ" : "ปิดรับ"}</span><span class="sp"></span>
+        ${admin ? `<button type="button" class="btn sm" data-act="evEdit" data-id="${esc(fid)}">แก้ไข</button>` : ""}</div>
+      <div class="tblwrap stackwrap"><table class="tbl stack lv"><thead><tr><th>รุ่น</th><th>วันที่</th><th>เวลา</th><th>สถานที่</th><th>ครูผู้ดูแล</th><th>${size > 1 ? "ทีมที่สมัคร" : "ผู้สมัคร"}</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${evs.map((ev) => warnsHtml(ev)).join("") ? `<div class="warns">${evs.map((ev) => warnsHtml(ev)).join("")}</div>` : ""}</article>`;
+  }
+  function vEvents() {
+    const admin = isAdmin(), groups = famGroups();
+    return `<div class="page-h"><h1>รายการแข่ง</h1><span class="sp"></span>${admin ? '<button type="button" class="btn sm primary" data-act="evAdd">เพิ่มรายการแข่ง</button>' : ""}
+      <p>${admin ? "กด “แก้ไข” เพื่อเปลี่ยนวัน เวลา สถานที่ หรือครูผู้ดูแล ถ้าสถานที่เดียวกันมีเวลาทับกันจะมีแถบเตือน" : "ดูได้อย่างเดียว ถ้าต้องแก้ให้แจ้งครูหัวหน้างาน"}</p></div>
+    <div class="stack-y">${groups.map(([fid, evs]) => famCard(fid, evs, admin)).join("") || '<div class="empty">คุณยังไม่ได้รับมอบหมายรายการแข่ง</div>'}</div>`;
   }
 
-  function onEventTeacher(t) {
-    const row = t.closest("[data-ev]"), ev = MF.eventById(row.dataset.ev); if (!ev) return;
-    const set = new Set(ev.teachers || []);
-    if (t.checked) set.add(t.dataset.id); else set.delete(t.dataset.id);
-    ev.teachers = S().teachers.map((x) => x.id).filter((id) => set.has(id));
-    const n = $("[data-tnone]", row); if (n) n.hidden = ev.teachers.length > 0;
-    commit(); toast("บันทึกแล้ว");
+  /* ตัวเลือกครูผู้ดูแล: ชิปครูที่เลือก (กด × เอาออก) + ช่องเลือกเพิ่ม ใช้ได้กับครูหลายสิบคน */
+  const tpickIds = (box) => (box.dataset.ids ? box.dataset.ids.split(",").filter(Boolean) : []);
+  function tpickInner(ids) {
+    const T = S().teachers, rest = T.filter((t) => !ids.includes(t.id));
+    const chips = T.filter((t) => ids.includes(t.id)).map((t) => `<span class="tsel">${esc(t.name)}<button type="button" data-act="tdel" data-id="${esc(t.id)}" aria-label="เอา ${esc(t.name)} ออก">×</button></span>`).join("");
+    return `<div class="tsels">${chips || '<small class="muted">ยังไม่กำหนด</small>'}</div>
+      ${rest.length ? `<select class="select" data-chg="tadd" aria-label="เพิ่มครูผู้ดูแล"><option value="">เพิ่มครูผู้ดูแล…</option>${rest.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>` : ""}`;
+  }
+  const tpickHtml = (key, ids) => `<div class="tpick" data-tp="${esc(key)}" data-ids="${esc((ids || []).join(","))}">${tpickInner(ids || [])}</div>`;
+  function setPick(box, ids) {
+    const set = new Set(ids);
+    ids = S().teachers.map((t) => t.id).filter((id) => set.has(id));
+    box.dataset.ids = ids.join(","); box.innerHTML = tpickInner(ids);
+    const s = $("select", box); if (s) s.focus();
+  }
+
+  function famBasics(f, d) {
+    return `<label class="field"><span>ชื่อรายการ</span><input class="input" name="fname" required maxlength="40" value="${esc(d.name)}"></label>
+      <label class="field"><span>คำอธิบาย / กติกาย่อ</span><textarea class="textarea" name="blurb" rows="3">${esc(d.blurb)}</textarea></label>
+      <div class="field"><span>สี</span><div class="swatches" role="radiogroup" aria-label="สี">${MF.COLORS.map((c) => `<label class="swatch c-${c}" title="${COLOR_TH[c] || c}"><input type="radio" name="color" value="${c}"${c === d.color ? " checked" : ""} aria-label="${COLOR_TH[c] || c}"><b>✓</b></label>`).join("")}</div></div>
+      <div class="field"><span>รูปแบบการแข่ง</span><div class="optrow" role="radiogroup" aria-label="รูปแบบการแข่ง">
+        ${[[1, "เดี่ยว"], [2, "ทีม 2 คน"]].map(([n, l]) => `<label class="opt"><input type="radio" name="teamSize" value="${n}"${n === d.teamSize ? " checked" : ""}><span>${l}</span></label>`).join("")}</div></div>`;
+  }
+  function openEvEdit(fid) {
+    const fm = MF.FAMILIES[fid], evs = S().events.filter((e) => e.family === fid);
+    if (!fm || !evs.length) return;
+    const lv = evs.map((ev) => `<fieldset class="lvf"><legend>${esc(ev.level)}</legend>
+      <label class="sw-row"><span class="switch"><input type="checkbox" name="open_${ev.id}"${ev.open ? " checked" : ""}><i></i></span><span>เปิดรับสมัคร</span></label>
+      <div class="row3">
+        <label class="field"><span>วันที่</span><input class="input" type="date" name="date_${ev.id}" value="${esc(ev.date)}" required></label>
+        <label class="field"><span>เริ่ม</span><input class="input" type="time" name="start_${ev.id}" value="${esc(ev.start)}" required></label>
+        <label class="field"><span>จบ</span><input class="input" type="time" name="end_${ev.id}" value="${esc(ev.end)}" required></label></div>
+      <label class="field"><span>สถานที่</span><input class="input" name="room_${ev.id}" value="${esc(ev.room)}" required></label>
+      <div class="field"><span>ครูผู้ดูแล</span>${tpickHtml(ev.id, ev.teachers)}</div></fieldset>`).join("");
+    openModal(`<form data-form="evEdit" data-fam="${esc(fid)}"><h2>แก้ไข ${esc(fm.name)}</h2>
+      <div class="mform">${famBasics(null, { name: fm.name, blurb: fm.blurb || "", color: fm.color, teamSize: evs[0].teamSize })}${lv}</div>
+      <p class="form-err" role="alert"></p>
+      <div class="actions"><button type="button" class="btn sm danger" data-act="famDel" data-id="${esc(fid)}" style="margin-right:auto">ลบรายการนี้</button>
+        <button type="button" class="btn sm ghost" data-act="closeModal">ยกเลิก</button><button type="submit" class="btn sm primary">บันทึก</button></div></form>`, "wide");
+  }
+  function openEvAdd() {
+    const d0 = MF.compStart() || new Date().toISOString().slice(0, 10);
+    openModal(`<form data-form="evAdd"><h2>เพิ่มรายการแข่ง</h2>
+      <div class="mform">${famBasics(null, { name: "", blurb: "", color: MF.COLORS[0], teamSize: 2 })}
+        <label class="field"><span>ระดับชั้นที่เปิดรับ</span><select class="select" name="template">${Object.entries(MF.LEVEL_TEMPLATES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join("")}</select></label>
+        <div class="row3">
+          <label class="field"><span>วันที่</span><input class="input" type="date" name="date" value="${esc(d0)}" required></label>
+          <label class="field"><span>เริ่ม</span><input class="input" type="time" name="start" value="16:00" required></label>
+          <label class="field"><span>จบ</span><input class="input" type="time" name="end" value="17:30" required></label></div>
+        <label class="field"><span>สถานที่</span><input class="input" name="room" required></label>
+        <div class="field"><span>ครูผู้ดูแล</span>${tpickHtml("new", [])}</div></div>
+      <p class="form-err" role="alert"></p>
+      <div class="actions"><button type="button" class="btn sm ghost" data-act="closeModal">ยกเลิก</button><button type="submit" class="btn sm primary">เพิ่มรายการ</button></div></form>`, "wide");
+  }
+  function submitEvEdit(f) {
+    if (!isAdmin()) return;
+    const fid = f.dataset.fam, fm = MF.FAMILIES[fid], err = $(".form-err", f), E = (n) => f.elements[n];
+    if (!fm) return;
+    const evs = S().events.filter((e) => e.family === fid), name = E("fname").value.trim(), size = Number(E("teamSize").value);
+    const bad = (m) => { err.textContent = m; toast(m); };
+    if (!name) { bad("ใส่ชื่อรายการ"); return; }
+    if (size === 1 && evs.some((e) => MF.regsFor(e.id).some((r) => r.members.length > 1))) { bad("เปลี่ยนเป็นเดี่ยวไม่ได้ เพราะมีทีมที่สมัครไว้ 2 คน"); return; }
+    const vals = evs.map((ev) => ({ ev, open: E("open_" + ev.id).checked, date: E("date_" + ev.id).value, start: E("start_" + ev.id).value, end: E("end_" + ev.id).value,
+      room: E("room_" + ev.id).value.trim(), teachers: tpickIds($(`[data-tp="${ev.id}"]`, f)) }));
+    for (const v of vals) {
+      if (!v.date || !v.start || !v.end) { bad(`${v.ev.level}: กรอกวันที่และเวลาให้ครบ`); return; }
+      if (v.start >= v.end) { bad(`${v.ev.level}: เวลาเริ่มต้องก่อนเวลาจบ`); return; }
+      if (!v.room) { bad(`${v.ev.level}: ใส่สถานที่`); return; }
+    }
+    fm.name = name; fm.blurb = E("blurb").value.trim(); fm.color = E("color").value;
+    vals.forEach((v) => Object.assign(v.ev, { open: v.open, date: v.date, start: v.start, end: v.end, room: v.room, teachers: v.teachers, teamSize: size }));
+    commit(); closeModal(); render(); toast("บันทึกแล้ว");
+  }
+  function submitEvAdd(f) {
+    if (!isAdmin()) return;
+    const err = $(".form-err", f), E = (n) => f.elements[n], bad = (m) => { err.textContent = m; toast(m); };
+    const name = E("fname").value.trim(), date = E("date").value, start = E("start").value, end = E("end").value, room = E("room").value.trim();
+    if (!name) { bad("ใส่ชื่อรายการ"); return; }
+    if (!date || !start || !end) { bad("กรอกวันที่และเวลาให้ครบ"); return; }
+    if (start >= end) { bad("เวลาเริ่มต้องก่อนเวลาจบ"); return; }
+    if (!room) { bad("ใส่สถานที่"); return; }
+    muted = true;
+    try { MF.addFamily({ name, blurb: E("blurb").value.trim(), color: E("color").value, teamSize: Number(E("teamSize").value), template: E("template").value,
+      date, start, end, room, teachers: tpickIds($('[data-tp="new"]', f)) }); } finally { muted = false; }
+    closeModal(); render(); toast("เพิ่มรายการแล้ว");
+  }
+  async function famDel(id) {
+    if (!isAdmin()) return;
+    const fm = MF.FAMILIES[id]; if (!fm) return;
+    const hasRegs = S().regs.some((r) => { const e = MF.eventById(r.eventId); return e && e.family === id; });
+    if (hasRegs) { toast(MF.removeFamily(id)); return; }
+    if (!(await ask("ลบรายการ", `ลบ “${fm.name}” ทุกรุ่น ลบแล้วเรียกคืนไม่ได้`, "ลบ", true))) return;
+    muted = true; let e; try { e = MF.removeFamily(id); } finally { muted = false; }
+    if (e) { toast(e); return; }
+    render(); toast("ลบรายการแล้ว");
   }
 
   /* =====================================================================
@@ -298,7 +383,7 @@
     return rs.sort(byCode);
   }
   function vRegs() {
-    return `<div class="page-h"><h1>ผู้สมัคร</h1><p>เช็คชื่อวันแข่ง เพิ่มหรือลบใบสมัคร และส่งออกเป็นไฟล์ CSV</p></div>
+    return `<div class="page-h"><h1>ผู้สมัคร</h1><p>${isAdmin() ? "เช็คชื่อวันแข่ง เพิ่มหรือลบใบสมัคร และส่งออกเป็นไฟล์ CSV" : "เช็คชื่อวันแข่ง เพิ่มใบสมัคร และส่งออกเป็นไฟล์ CSV"}</p></div>
     <div class="toolbar">
       <div class="field"><span>มุมมอง</span><span class="seg" role="group" aria-label="มุมมอง">
         <button type="button" class="${ui.regView === "event" ? "on" : ""}" aria-pressed="${ui.regView === "event"}" data-act="rview" data-v="event">ตามรายการ</button>
@@ -317,24 +402,19 @@
   const STAT_BTNS = (r) => `<span class="seg" role="group" aria-label="เช็คชื่อ ${esc(r.code)}">
     <button type="button" class="${r.status === "checked" ? "on ok" : ""}" aria-pressed="${r.status === "checked"}" data-act="mark" data-id="${r.id}" data-s="checked">มาแล้ว</button>
     <button type="button" class="${r.status === "absent" ? "on bad" : ""}" aria-pressed="${r.status === "absent"}" data-act="mark" data-id="${r.id}" data-s="absent">ขาด</button></span>`;
-  function sidCounts() {
-    const c = {};
-    S().regs.forEach((r) => r.members.forEach((m) => (c[m.sid] = (c[m.sid] || 0) + 1)));
-    return c;
-  }
-  function regRow(r, cnt) {
-    const names = r.members.map((m) => `<span class="pn"><span>${esc(MF.fullName(m))}</span> <small>${esc(gradeStr(m))}</small>${cnt[m.sid] > 1 ? ` <span class="tag mini">สมัคร ${cnt[m.sid]} รายการ</span>` : ""}</span>`).join('<span class="plus"> + </span>');
+  function regRow(r) {
+    const names = r.members.map((m) => `<span class="pn"><span>${esc(MF.fullName(m))}</span> <small>${esc(gradeStr(m))}</small></span>`).join('<span class="plus"> + </span>');
     return `<div class="rrow${r.status === "absent" ? " absent" : ""}"><span class="code">${esc(r.code)}</span>
-      <span class="who2">${names}${r.members.length === 1 ? ' <span class="tag mini quiet">ยังไม่มีคู่</span>' : ""}${r.teamName ? ` <small>${esc(r.teamName)}</small>` : ""}</span>
-      <span class="acts2">${STAT_BTNS(r)}<button type="button" class="btn sm line-bad" data-act="delReg" data-id="${r.id}">ลบ</button></span></div>`;
+      <span class="who2">${names}${r.teamName ? ` <small>${esc(r.teamName)}</small>` : ""}</span>
+      <span class="acts2">${STAT_BTNS(r)}${isAdmin() ? `<button type="button" class="btn sm line-bad" data-act="delReg" data-id="${r.id}">ลบ</button>` : ""}</span></div>`;
   }
   function drawByEvent(all) {
-    const cnt = sidCounts(), open = !!(ui.regEvent || ui.regQ.trim());
+    const open = !!(ui.regEvent || ui.regQ.trim());
     const groups = visibleEvents().map((ev) => [ev, all.filter((r) => r.eventId === ev.id)]).filter(([, rs]) => rs.length);
     return `<p class="muted small" style="margin-bottom:8px">${all.length} ใบสมัคร ใน ${groups.length} รายการ</p>
-    <div class="egroups">${groups.map(([ev, rs]) => { const solo = rs.filter((r) => r.members.length === 1).length;
-      return `<details class="egroup"${open ? " open" : ""}><summary>${chip(ev)}<span class="gcount">${rs.length} ทีม${solo ? ` · คนเดียว ${solo}` : ""}</span></summary>
-        <div class="rrows">${rs.map((r) => regRow(r, cnt)).join("")}</div></details>`; }).join("")}</div>`;
+    <div class="egroups">${groups.map(([ev, rs]) => {
+      return `<details class="egroup"${open ? " open" : ""}><summary>${chip(ev)}<span class="gcount">${rs.length} ${ev.teamSize > 1 ? "ทีม" : "คน"}</span></summary>
+        <div class="rrows">${rs.map((r) => regRow(r)).join("")}</div></details>`; }).join("")}</div>`;
   }
   function drawByStudent(all) {
     const map = new Map();
@@ -349,7 +429,7 @@
         <small>${esc(gradeStr(m))} เลขที่ ${esc(m.no)} · ${esc(m.sid)}</small></div>
       <div class="schips">${regs.sort((x, y) => byCode(x.r, y.r)).map(({ r }) => { const ev = MF.eventById(r.eventId); if (!ev) return "";
         const other = r.members.find((x) => x.sid !== m.sid);
-        return `<span class="schip c-${MF.fam(ev).color}">${MF.glyph(ev.family, 16)}<b>${esc(MF.eventTitle(ev))}</b><em>${other ? "คู่: " + esc(other.first) : "คนเดียว"}</em></span>`; }).join("")}</div></div>`).join("")}</div>
+        return `<span class="schip c-${MF.fam(ev).color}">${MF.glyph(ev.family, 16)}<b>${esc(MF.eventTitle(ev))}</b>${other ? `<em>คู่: ${esc(other.first)}</em>` : ""}</span>`; }).join("")}</div></div>`).join("")}</div>
     ${list.length > rs.length ? `<div class="more-row"><button class="btn sm" data-act="moreRegs">แสดงเพิ่มอีก 100</button></div>` : ""}`;
   }
   function drawRegList() {
@@ -599,10 +679,14 @@
     const roleList = [...new Set([...roles, ...sv.map((x) => x.role).filter(Boolean)])];
     const maxRole = Math.max(1, ...roleList.map((r) => sv.filter((x) => x.role === r).length));
     return `<div class="stack-y">
-      <section class="card"><h2>คะแนนเฉลี่ย จาก ${sv.length} คน (เต็ม 5)</h2>${qs.length ? `<div class="bars">
-        ${qs.map((q, i) => `<div class="bar"><span>${esc(q.text)}</span><span class="track"><i style="width:${avg(q.id) / 5 * 100}%${i === 0 ? ";background:var(--ink)" : ""}"></i></span><b>${vals(q.id).length ? avg(q.id).toFixed(2) : "-"}</b></div>`).join("")}</div>` : '<p class="muted">ยังไม่มีคำถาม</p>'}</section>
-      <section class="card"><h2>การกระจายของคะแนน</h2><div class="tblwrap" style="border:0"><table class="dist"><thead><tr><th></th>${[5, 4, 3, 2, 1].map((n) => `<th>${n} ดาว</th>`).join("")}</tr></thead><tbody>
-        ${qs.map((q) => { const t = vals(q.id).length || 1; return `<tr><td>${esc(q.text)}</td>${[5, 4, 3, 2, 1].map((n) => { const c = cnt(q.id, n); return `<td class="cell">${c}<i style="width:${c / t * 100}%"></i></td>`; }).join("")}</tr>`; }).join("")}</tbody></table></div></section>
+      <section class="card"><h2>คะแนนแต่ละข้อ จาก ${sv.length} คน</h2>${qs.length ? `
+        <div class="sv-legend" aria-hidden="true"><span>ต้องปรับปรุง</span>${[1, 2, 3, 4, 5].map((n) => `<i class="s${n}">${n}</i>`).join("")}<span>ดีมาก</span></div>
+        <div class="sv-rows">${qs.map((q) => { const t = vals(q.id).length, desc = [1, 2, 3, 4, 5].map((n) => `${n} = ${cnt(q.id, n)} คน`).join(", ");
+          return `<div class="sv-row"><span class="sv-q">${esc(q.text)}</span>
+            <div class="sbar${t ? "" : " none"}" role="img" aria-label="${esc(q.text)} ${desc}">${t ? [1, 2, 3, 4, 5].map((n) => { const c = cnt(q.id, n), w = c / t * 100;
+              return c ? `<i class="s${n}" style="width:${w}%">${w >= 8 ? c : ""}</i>` : ""; }).join("") : "ยังไม่มีคนตอบ"}</div>
+            <b class="sv-avg" title="คะแนนเฉลี่ย เต็ม 5">${t ? avg(q.id).toFixed(2) : "-"}</b></div>`; }).join("")}</div>
+        <p class="muted small" style="margin-top:10px">แต่ละแถบคือสัดส่วนของคำตอบ 1–5 ตัวเลขในแถบคือจำนวนคน ตัวเลขทางขวาคือคะแนนเฉลี่ย (เต็ม 5)</p>` : '<p class="muted">ยังไม่มีคำถาม</p>'}</section>
       <section class="card"><h2>ผู้ตอบแยกตามบทบาท</h2><div class="bars">
         ${roleList.map((r) => { const n = sv.filter((x) => x.role === r).length; return `<div class="bar"><span>${esc(r)}</span><span class="track"><i style="width:${n / maxRole * 100}%"></i></span><b>${n}</b></div>`; }).join("")}</div></section>
       ${svq().askFavorite ? `<section class="card"><h2>รายการที่ชอบที่สุด</h2><div class="bars">
@@ -610,11 +694,11 @@
       <section class="card"><h2>ความคิดเห็น (${cmts.length})</h2>${cmts.length ? `<div class="cmts">${cmts.map((x) => `<div class="cmt"><p>${esc(x.comment)}</p><div class="m">${x.role ? `<span>${esc(x.role)}</span>` : ""}<span>ม.${esc(x.grade)}</span><span>${dtShort(x.at)}</span></div></div>`).join("")}</div>` : '<p class="muted">ยังไม่มีความคิดเห็น</p>'}</section></div>`;
   }
   function vSurvey() {
-    const sv = S().surveys || [], tab = ui.svTab;
+    const sv = S().surveys || [], tab = isAdmin() ? ui.svTab : "a";
     return `<div class="page-h"><h1>แบบประเมิน</h1><span class="sp"></span>
-      <span class="seg" role="group" aria-label="แท็บ">
+      ${isAdmin() ? `<span class="seg" role="group" aria-label="แท็บ">
         <button type="button" class="${tab === "q" ? "on" : ""}" aria-pressed="${tab === "q"}" data-act="svtab" data-t="q">คำถาม</button>
-        <button type="button" class="${tab === "a" ? "on" : ""}" aria-pressed="${tab === "a"}" data-act="svtab" data-t="a">ผลตอบ (${sv.length})</button></span>
+        <button type="button" class="${tab === "a" ? "on" : ""}" aria-pressed="${tab === "a"}" data-act="svtab" data-t="a">ผลตอบ (${sv.length})</button></span>` : ""}
       ${tab === "a" ? `<button class="btn sm" data-act="exportSurvey"${sv.length ? "" : " disabled"}>ส่งออก CSV</button>` : ""}</div>
     ${tab === "q" ? vSurveyQ() : vSurveyA()}`;
   }
@@ -625,6 +709,7 @@
     download("แบบประเมิน-" + MF.title() + ".csv", csvText(rows)); toast("ส่งออกแล้ว");
   }
   function saveSurvey() {
+    if (!isAdmin()) return;
     const d = draft();
     d.questions.forEach((q) => (q.text = q.text.trim()));
     if (!d.questions.length) { toast("ต้องมีคำถามอย่างน้อย 1 ข้อ"); return; }
@@ -763,6 +848,7 @@
       commit(); drawRegList();
     },
     async delReg(b) {
+      if (!isAdmin()) return;
       const r = S().regs.find((x) => x.id === b.dataset.id); if (!r) return;
       if (!(await ask("ลบใบสมัคร", `ลบใบสมัคร ${r.code} ของ ${namesPlain(r)} ลบแล้วเรียกคืนไม่ได้`, "ลบ", true))) return;
       S().regs = S().regs.filter((x) => x.id !== r.id);
@@ -776,15 +862,20 @@
     printOne() { doPrint(false); },
     printAll() { doPrint(true); },
     pub: null, // จัดการที่ change
-    annEdit(b) { openAnn(b.dataset.id); },
+    annEdit(b) { if (isAdmin()) openAnn(b.dataset.id); },
+    evAdd() { if (isAdmin()) openEvAdd(); },
+    evEdit(b) { if (isAdmin()) openEvEdit(b.dataset.id); },
+    famDel(b) { famDel(b.dataset.id); },
+    tdel(b) { const box = b.closest(".tpick"); if (box) setPick(box, tpickIds(box).filter((x) => x !== b.dataset.id)); },
     async annDel(b) {
+      if (!isAdmin()) return;
       const a = (S().announcements || []).find((x) => x.id === b.dataset.id); if (!a) return;
       if (!(await ask("ลบประกาศ", `ลบประกาศ “${a.title}” ลบแล้วเรียกคืนไม่ได้`, "ลบ", true))) return;
       S().announcements = S().announcements.filter((x) => x.id !== a.id); commit(); render(); toast("ลบประกาศแล้ว");
     },
     exportSurvey,
     rview(b) { ui.regView = b.dataset.v; ui.regLimit = 100; $$('[data-act="rview"]').forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); }); drawRegList(); },
-    svtab(b) { ui.svTab = b.dataset.t; render(); },
+    svtab(b) { if (!isAdmin()) return; ui.svTab = b.dataset.t; render(); },
     svadd() { draft().questions.push({ id: "q" + Date.now(), text: "" }); render(); const l = $$(".qrow input"); if (l.length) l[l.length - 1].focus(); },
     svdel(b) { draft().questions.splice(Number(b.dataset.i), 1); render(); },
     svmove(b) { const q = draft().questions, i = Number(b.dataset.i), j = i + Number(b.dataset.d); if (j < 0 || j >= q.length) return; [q[i], q[j]] = [q[j], q[i]]; render(); },
@@ -800,8 +891,7 @@
       ui[t.dataset.key] = t.value; ui.regLimit = 100;
       if (route().id === "regs") drawRegList(); else render();
     },
-    evf: onEventField,
-    evteach: onEventTeacher,
+    tadd(t) { const box = t.closest(".tpick"); if (box && t.value) setPick(box, [...tpickIds(box), t.value]); },
     phaseMode(t) { S().settings.phaseMode = t.checked ? "auto" : "manual"; if (!t.checked) S().settings.phase = MF.autoPhase(); commit(); render(); toast(t.checked ? "ช่วงงานเปลี่ยนตามวันที่แล้ว" : "เปลี่ยนช่วงงานเองแล้ว"); },
     svfav(t) { draft().askFavorite = t.checked; refreshPreview(); },
     addEv(t) { const ev = MF.eventById(t.value); $("#addMembers").innerHTML = addMembersHtml(ev); },
@@ -823,7 +913,10 @@
       render();
     },
     addReg: submitAddReg,
+    evEdit: submitEvEdit,
+    evAdd: submitEvAdd,
     ann(f) {
+      if (!isAdmin()) return;
       const title = f.title.value.trim();
       if (!title) { toast("ใส่หัวข้อประกาศ"); return; }
       const list = (S().announcements = S().announcements || []), id = f.dataset.id;

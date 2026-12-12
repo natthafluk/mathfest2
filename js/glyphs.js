@@ -44,5 +44,10 @@
   };
   window.MF = window.MF || {};
   window.MF.glyph = (family, size = 48, cls = "") =>
-    `<svg class="glyph ${cls}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${G[family] || ""}</svg>`;
+    `<svg class="glyph ${cls}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${G[family] || fallback(family)}</svg>`;
+  /* รายการที่ครูเพิ่มเอง: กรอบมนกับอักษรตัวแรกของชื่อ */
+  function fallback(f) {
+    const ch = String((window.MF.FAMILIES || {})[f]?.name || "?").trim().charAt(0).replace(/[&<>"']/g, "");
+    return `<rect x="12" y="12" width="76" height="76" rx="18" ${S}/><text x="50" y="66" font-size="44" text-anchor="middle" fill="currentColor" font-family="Chakra Petch, IBM Plex Sans Thai Looped" font-weight="700">${ch}</text>`;
+  }
 })();

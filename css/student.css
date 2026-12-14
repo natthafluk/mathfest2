@@ -291,7 +291,11 @@ html, body { overflow-x: clip; }
 .mate-add { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 12px; border: 2px dashed var(--ink-2); border-radius: var(--r-s); }
 .mate-add p { font-size: 14px; color: var(--ink-2); }
 .mate-add .btn { flex: none; min-height: 40px; padding: 0 14px; font-size: 14px; }
-.lv.kind { background: var(--white); border-color: var(--ink); }
+.kind-tag { display: inline-block; vertical-align: middle; margin-left: 4px; padding: 2px 9px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--white); color: var(--ink); font: 600 13px/1.3 var(--f-display); white-space: nowrap; }
+.mate-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--r-m); background: var(--white); border: 2px solid var(--ink); }
+.mate-toggle p { font-size: 14px; color: var(--ink-2); }
+.mate-toggle .btn { flex: none; min-height: 40px; padding: 0 14px; font-size: 14px; }
+#mate[hidden] { display: none; }
 .err { padding: 10px 14px; border-radius: var(--r-s); background: #ffe3e8; color: #9b1530; font-weight: 600; border: 2px solid var(--bad); }
 .shake { animation: shake .4s; }
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }

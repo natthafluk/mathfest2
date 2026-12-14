@@ -17,6 +17,7 @@
   const D = (iso, o) => MF.thaiDate(iso, o);
   /* รุ่นของรายการในวันหนึ่ง: ถ้าแข่งครบทุกรุ่นในวันเดียวกันไม่ต้องบอกรุ่น */
   const famLabel = (f, evs) => MF.FAMILIES[f].name + (evs.length < eventsOf(f).length ? " " + evs.map((e) => e.level).join(", ") : "");
+  const kindTag = (ev) => `<span class="kind-tag">${ev.teamSize > 1 ? "ทีม 2 คน" : "เดี่ยว"}</span>`;
   const famDates = (f) => [...new Set(eventsOf(f).map((e) => e.date))].sort();
   const color = (f) => "c-" + MF.FAMILIES[f].color;
 
@@ -201,8 +202,8 @@
       : evs.map((e) => `${e.level} ${D(e.date)}`).join(" · ");
     return `<button class="ticket ${color(f)}" data-fam="${f}">
       <span class="stub">${MF.glyph(f, 52)}</span>
-      <span class="body"><h3>${F.name}</h3><p>${when}</p>
-      <span class="levels">${evs.map((e) => `<span class="lv">${e.level}</span>`).join("")}<span class="lv kind">${evs[0].teamSize > 1 ? "ทีม 2 คน" : "เดี่ยว"}</span></span></span>
+      <span class="body"><h3>${F.name} ${kindTag(evs[0])}</h3><p>${when}</p>
+      <span class="levels">${evs.map((e) => `<span class="lv">${e.level}</span>`).join("")}</span></span>
     </button>`;
   }
 
@@ -267,7 +268,7 @@
         <p class="muted">${p === "soon" ? "ยังไม่เปิดรับสมัคร" : `สมัครแล้ว ${n} ทีม`}</p></div>${action}</div>`;
     }).join("");
     openSheet(`<div class="${color(f)}">
-      <div class="ev-head"><span class="ev-badge">${MF.glyph(f, 44)}</span><div><h2 id="sheet-title" tabindex="-1">${F.name}</h2>
+      <div class="ev-head"><span class="ev-badge">${MF.glyph(f, 44)}</span><div><h2 id="sheet-title" tabindex="-1">${F.name} ${kindTag(evs[0])}</h2>
       <p>${oneDay ? `${D(evs[0].date, { long: true, weekday: true })} ${evs[0].start}${"\u00a0"}น.` : `ม.ต้นและม.ปลายแข่งคนละวัน ดูวันของแต่ละรุ่นด้านล่าง`}</p></div></div>
       <p class="pair-note">${evs[0].teamSize > 1 ? "แข่งเป็นทีม 2 คน ยังไม่มีคู่ก็สมัครคนเดียวก่อนได้ แล้วเพิ่มชื่อคู่ทีหลัง" : "แข่งเดี่ยว สมัครคนละ 1 ใบ"}</p>
       <p class="blurb">${F.blurb}</p>
@@ -311,7 +312,6 @@
   }
   const readMember = (fd, i) => ({ sid: String(fd.get("sid" + i) || "").trim(), prefix: fd.get("prefix" + i), first: String(fd.get("first" + i) || "").trim(),
     last: String(fd.get("last" + i) || "").trim(), grade: Number(fd.get("grade" + i)), room: Number(fd.get("room" + i)), no: Number(fd.get("no" + i)) });
-  const blank = (m) => !m.sid && !m.first && !m.last && !m.room && !m.no;
   const incomplete = (m) => !m.sid || !m.first || !m.last || !m.room || !m.no;
 
   function regForm(id) {
@@ -322,7 +322,9 @@
       <form class="form" id="rf" novalidate>
         <p class="req-note">${REQ} ต้องกรอก</p>
         ${memberFields(0, ev, { title: team ? "คนที่ 1" : "ผู้สมัคร" })}
-        ${team ? memberFields(1, ev, { title: "คนที่ 2 (คู่)", required: false, note: "ถ้ายังไม่มีคู่ เว้นว่างไว้ได้ แล้วเพิ่มชื่อคู่ทีหลังที่หน้าใบสมัคร" }) : ""}
+        ${team ? `<div class="mate-toggle" id="mateBox"><p>มีคู่แล้วใส่ชื่อคู่ได้เลย ยังไม่มีคู่สมัครคนเดียวก่อน แล้วเพิ่มชื่อคู่ทีหลังได้</p>
+          <button class="btn" type="button" id="addMate" aria-expanded="false">เพิ่มชื่อคู่</button></div>
+          <div id="mate" hidden>${memberFields(1, ev, { title: "คนที่ 2 (คู่)" })}</div>` : ""}
         <div id="ferr"></div>
         <div id="solo" hidden class="solo-ask" role="alertdialog" aria-labelledby="soloT">
           <h4 id="soloT">สมัครคนเดียวใช่ไหม</h4>
@@ -342,14 +344,22 @@
       successSheet(res.reg);
     };
     const ask = $("#solo");
-    $("#soloNo").onclick = () => { ask.hidden = true; $("#rfGo").hidden = false; sheetBody.querySelector('[name="sid1"]').focus(); };
+    let withMate = false;
+    const mateBtn = $("#addMate"), mateBox = $("#mate");
+    const setMate = (on) => {
+      withMate = on; mateBox.hidden = !on; mateBtn.textContent = on ? "ไม่ใส่คู่ สมัครคนเดียว" : "เพิ่มชื่อคู่";
+      mateBtn.setAttribute("aria-expanded", on); mateBox.querySelectorAll("[required]").forEach((x) => (x.disabled = !on));
+      if (on) { ask.hidden = true; $("#rfGo").hidden = false; sheetBody.querySelector('[name="sid1"]').focus(); }
+    };
+    if (mateBtn) { setMate(false); mateBtn.onclick = () => setMate(!withMate); }
+    $("#soloNo").onclick = () => setMate(true);
     $("#rf").onsubmit = (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target), m0 = readMember(fd, 0), m1 = team ? readMember(fd, 1) : null;
+      const fd = new FormData(e.target), m0 = readMember(fd, 0), m1 = team && withMate ? readMember(fd, 1) : null;
       if (incomplete(m0)) return showErr(team ? "กรอกข้อมูลคนที่ 1 ให้ครบทุกช่องที่มี *" : "กรอกข้อมูลให้ครบทุกช่องที่มี *");
-      if (m1 && !blank(m1) && incomplete(m1)) return showErr("กรอกข้อมูลคนที่ 2 ให้ครบ หรือเว้นว่างทั้งหมดถ้าจะสมัครคนเดียว");
+      if (m1 && incomplete(m1)) return showErr("กรอกข้อมูลคนที่ 2 ให้ครบ หรือกด “ไม่ใส่คู่ สมัครคนเดียว”");
       $("#ferr").innerHTML = "";
-      if (m1 && blank(m1)) { ask.hidden = false; $("#rfGo").hidden = true; $("#soloYes").onclick = () => send([m0]); $("#soloYes").focus(); return; }
+      if (team && !withMate) { ask.hidden = false; $("#rfGo").hidden = true; $("#soloYes").onclick = () => send([m0]); $("#soloYes").focus(); return; }
       send(m1 ? [m0, m1] : [m0]);
     };
     function showErr(msg) {

@@ -17,7 +17,7 @@
   const D = (iso, o) => MF.thaiDate(iso, o);
   /* รุ่นของรายการในวันหนึ่ง: ถ้าแข่งครบทุกรุ่นในวันเดียวกันไม่ต้องบอกรุ่น */
   const famLabel = (f, evs) => MF.FAMILIES[f].name + (evs.length < eventsOf(f).length ? " " + evs.map((e) => e.level).join(", ") : "");
-  const kindTag = (ev) => `<span class="kind-tag">${ev.teamSize > 1 ? "ทีม 2 คน" : "เดี่ยว"}</span>`;
+  const kindTag = (ev) => `<span class="kind-tag">${ev.teamSize > 1 ? "เดี่ยว/ทีม 2 คน" : "เดี่ยว"}</span>`;
   const famDates = (f) => [...new Set(eventsOf(f).map((e) => e.date))].sort();
   const color = (f) => "c-" + MF.FAMILIES[f].color;
 

@@ -245,7 +245,7 @@
     return w.map((x) => `<div class="warn">${x}</div>`).join("");
   }
   const famChip = (id) => { const f = MF.FAMILIES[id] || { name: id, color: "ink" }; return `<span class="chip c-${f.color}">${MF.glyph(id, 18)}<span>${esc(f.name)}</span></span>`; };
-  const sizeLabel = (n) => (n > 1 ? `ทีม ${n} คน` : "เดี่ยว");
+  const sizeLabel = (n) => (n > 1 ? `เดี่ยว/ทีม ${n} คน` : "เดี่ยว");
   function famGroups() {
     const m = new Map();
     visibleEvents().forEach((e) => { if (!m.has(e.family)) m.set(e.family, []); m.get(e.family).push(e); });

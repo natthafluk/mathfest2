@@ -28,7 +28,8 @@
 
   /* ================= HOME ================= */
   const SYM = ["π", "√", "∑", "∞", "÷", "×", "+", "−", "=", "%", "≠", "Δ", "θ", "≤", "∫", "!", "φ", "²", "∠", "∴"];
-  const WORD = [
+  /* ปีมาจากข้อมูลที่โหลดแล้ว จึงสร้างตอนวาด */
+  const WORD = () => [
     [null, null, null, null, null, null, null],
     ["M", "A", "T", "H", null, null, null],
     [null, null, null, "F", "E", "S", "T"],
@@ -41,7 +42,7 @@
 
   function board() {
     let html = "";
-    WORD.forEach((row, r) => row.forEach((ch, c) => {
+    WORD().forEach((row, r) => row.forEach((ch, c) => {
       const sym = SYM[(r * 7 + c * 3) % SYM.length];
       const front = ch
         ? `<span class="front c-${r === 3 ? "sun" : TILE_C[(c + r) % TILE_C.length]}">${ch}<i class="pts">${PTS[ch]}</i></span>`
@@ -257,7 +258,7 @@
   function eventSheet(f) {
     const F = MF.FAMILIES[f], evs = eventsOf(f), p = phase(), oneDay = famDates(f).length === 1;
     const rows = evs.map((e) => {
-      const n = MF.regsFor(e.id).length;
+      const n = MF.count(e.id);
       let action = "";
       if (p === "open") action = e.open ? `<button class="btn primary" data-reg="${e.id}">สมัคร</button>` : `<span class="tag">ปิดรับ</span>`;
       else if (atLeast("listed")) action = `<button class="btn" data-list="${e.id}">รายชื่อ</button>`;
@@ -337,8 +338,10 @@
     const last = getMe()[0];
     if (last) { const pre = MF.findBySid(last)[0]?.members.find((m) => m.sid === last);
       if (pre && ev.grades.includes(pre.grade)) for (const k of ["sid", "prefix", "first", "last", "room", "no", "grade"]) { const el = sheetBody.querySelector(`[name="${k}0"]`); if (el && el.type !== "hidden") el.value = pre[k]; } }
-    const send = (members) => {
-      const res = MF.register(id, members, "");
+    const send = async (members) => {
+      const btns = sheetBody.querySelectorAll("#rfGo, #soloYes"); btns.forEach((b) => (b.disabled = true));
+      const res = await MF.register(id, members, "");
+      btns.forEach((b) => (b.disabled = false));
       if (res.error) return showErr(res.error);
       members.forEach((m) => addMe(m.sid));
       successSheet(res.reg);
@@ -376,11 +379,13 @@
       <p>${MF.eventTitle(ev)} รหัส ${esc(reg.code)} ของ ${esc(reg.members[0].first)}</p></div></div>
       <form class="form" id="mf" novalidate><p class="req-note">${REQ} ต้องกรอก</p>${memberFields(1, ev, { title: "คู่ของคุณ" })}
         <div id="ferr"></div><button class="btn primary" type="submit">บันทึกชื่อคู่</button></form></div>`);
-    $("#mf").onsubmit = (e) => {
+    $("#mf").onsubmit = async (e) => {
       e.preventDefault();
       const m = readMember(new FormData(e.target), 1);
       if (incomplete(m)) { $("#ferr").innerHTML = `<p class="err shake" role="alert">กรอกให้ครบทุกช่องที่มี *</p>`; return; }
-      const res = MF.addMember(regId, m);
+      const go = $("#mf button[type=submit]"); go.disabled = true;
+      const res = await MF.addMember(regId, m);
+      go.disabled = false;
       if (res.error) { $("#ferr").innerHTML = `<p class="err shake" role="alert">${esc(res.error)}</p>`; return; }
       addMe(m.sid); closeSheet(true); me(); toast("เพิ่มชื่อคู่แล้ว");
     };
@@ -402,7 +407,9 @@
         <dt>เวลา</dt><dd>${ev.start}–${ev.end} น. รายงานตัว 15 นาทีก่อนแข่ง</dd>
         <dt>สถานที่</dt><dd>${atLeast("listed") ? esc(ev.room) : esc(ev.room) + " (ยืนยันอีกครั้งวันประกาศรายชื่อ)"}</dd>
         <span class="stamp">${st}</span></dl>${rank}
-      ${phase() === "open" && reg.members.length < ev.teamSize && !isNew ? `<div class="mate-add"><p>ยังไม่มีชื่อคู่ เพิ่มได้ก่อนปิดรับสมัคร</p><button class="btn" data-mate="${reg.id}">เพิ่มชื่อคู่</button></div>` : ""}</article>`;
+      ${phase() === "open" && reg.members.length < ev.teamSize && !isNew ? (!MF.live || reg.token
+        ? `<div class="mate-add"><p>ยังไม่มีชื่อคู่ เพิ่มได้ก่อนปิดรับสมัคร</p><button class="btn" data-mate="${reg.id}">เพิ่มชื่อคู่</button></div>`
+        : `<div class="mate-add"><p>ยังไม่มีชื่อคู่ เพิ่มชื่อคู่ได้จากเครื่องที่ใช้สมัคร หรือแจ้งครูผู้ดูแลรายการ</p></div>`) : ""}</article>`;
   }
 
   function successSheet(reg) {
@@ -507,12 +514,15 @@
       b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     });
     view.querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => { ans.favorite = b.dataset.fav; view.querySelectorAll("[data-fav]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
-    $("#sv").onsubmit = (e) => {
+    $("#sv").onsubmit = async (e) => {
       e.preventDefault();
       const miss = QS.filter((q) => !ans.ratings[q.id]);
       if (miss.length) { $("#serr").innerHTML = `<p class="err shake" role="alert">ยังไม่ได้ให้คะแนน: ${miss.map((q) => esc(q.text)).join(", ")}</p>`; return; }
-      S().surveys.push({ at: Date.now(), role, grade: null, ratings: ans.ratings, favorite: ans.favorite, comment: new FormData(e.target).get("comment") || "" });
-      MF.save(); try { localStorage.setItem("mathfest2:surveyed:" + st.year, "1"); } catch (_) {}
+      const go = $("#sv button.primary"); go.disabled = true;
+      const res = await MF.submitSurvey({ at: Date.now(), role, grade: null, ratings: ans.ratings, favorite: ans.favorite, comment: new FormData(e.target).get("comment") || "" });
+      go.disabled = false;
+      if (res.error) { $("#serr").innerHTML = `<p class="err shake" role="alert">${esc(res.error)}</p>`; return; }
+      try { localStorage.setItem("mathfest2:surveyed:" + st.year, "1"); } catch (_) {}
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); survey(); toast("ส่งแบบประเมินแล้ว");
     };
   }
@@ -523,23 +533,23 @@
     view.innerHTML = `<div class="page-h"><h1>ใบสมัครของฉัน</h1><p>ใส่เลขประจำตัวนักเรียน เพื่อดูรายการที่สมัคร วันเวลา สถานที่ และผลการแข่ง</p></div>
       <form class="lookup" id="lk"><input class="input num" name="sid" inputmode="numeric" maxlength="5" placeholder="เลขประจำตัว 5 หลัก" value="${esc(sid)}" aria-label="เลขประจำตัวนักเรียน"><button class="btn primary">ค้นหา</button></form>
       <div id="mine"></div>${footHTML()}`;
-    const draw = (s) => {
-      const regs = s ? MF.findBySid(s) : [];
+    const draw = async (s) => {
+      const regs = s ? await MF.lookupSid(s) : [];
       $("#mine").innerHTML = !s ? "" : regs.length
         ? `<p style="margin-top:18px;font-weight:600">${esc(MF.fullName(regs[0].members.find((m) => m.sid === s)))} สมัคร ${regs.length} รายการ</p>${regs.map((r) => passHTML(r)).join("")}`
         : `<div class="empty">ยังไม่พบการสมัครของเลข ${esc(s)}${phase() === "open" ? `<br><a class="btn primary" href="#/events">เลือกรายการแข่ง</a>` : ""}</div>`;
     };
     draw(sid);
     $("#mine").addEventListener("click", (e) => { const b = e.target.closest("[data-mate]"); if (b) mateForm(b.dataset.mate); });
-    $("#lk").onsubmit = (e) => { e.preventDefault(); const s = new FormData(e.target).get("sid").trim(); if (MF.findBySid(s).length) addMe(s); draw(s); };
+    $("#lk").onsubmit = async (e) => { e.preventDefault(); const s = new FormData(e.target).get("sid").trim(); if ((await MF.lookupSid(s)).length) addMe(s); draw(s); };
   }
 
   /* ================= FOOTER ================= */
   function footHTML() {
     const st = S().settings;
     return `<footer class="foot"><b>${esc(MF.title())}</b><br>${esc(st.dept)} ${esc(st.school)}
-      <div class="demo"><span>ทดลองดูช่วง</span><select id="demo-phase" aria-label="สลับช่วงงานสำหรับทดลอง">${MF.PHASES.map((p) => `<option value="${p.id}" ${p.id === phase() ? "selected" : ""}>${p.label}</option>`).join("")}</select></div>
-      <p style="margin-top:8px">ตัวสลับนี้มีเฉพาะ prototype ของจริงครูเปลี่ยนช่วงจาก<a href="admin.html">หลังบ้าน</a></p></footer>`;
+      ${MF.live ? "" : `<div class="demo"><span>ทดลองดูช่วง</span><select id="demo-phase" aria-label="สลับช่วงงานสำหรับทดลอง">${MF.PHASES.map((p) => `<option value="${p.id}" ${p.id === phase() ? "selected" : ""}>${p.label}</option>`).join("")}</select></div>
+      <p style="margin-top:8px">ตัวสลับนี้มีเฉพาะหน้าตัวอย่าง ของจริงครูเปลี่ยนช่วงจาก<a href="admin.html">หลังบ้าน</a></p>`}</footer>`;
   }
   document.addEventListener("change", (e) => {
     if (e.target.id === "demo-phase") { S().settings.phaseMode = "manual"; S().settings.phase = e.target.value; MF.save(); toast("เปลี่ยนเป็นช่วง " + MF.PHASES[MF.phaseIndex()].label); }
@@ -571,6 +581,12 @@
   window.addEventListener("hashchange", route);
   // ข้อมูลเปลี่ยนจากแท็บหลังบ้าน: วาดหน้าใหม่ (ยกเว้นตอนกำลังกรอกฟอร์มใน sheet)
   MF.subscribe(() => { if (sheet.hidden) { const y = scrollY; (routes[location.hash.replace(/^#\/?/, "").split("/")[0]] || home)(); scrollTo(0, y); } });
-  document.title = MF.title();
-  route();
+  MF.ready.then(() => {
+    if (MF.auth === "error") {
+      view.innerHTML = `<div class="empty" style="margin-top:40px">โหลดข้อมูลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่<br><button class="btn primary" onclick="location.reload()">ลองใหม่</button></div>`;
+      return;
+    }
+    document.title = MF.title();
+    route();
+  });
 })();

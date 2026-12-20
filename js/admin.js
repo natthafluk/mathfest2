@@ -13,7 +13,8 @@
   const ui = { regEvent: "", regLevel: "", regStatus: "", regQ: "", regLimit: 100, regView: "event", svTab: "q", svDraft: null, rosterEvent: "", rosterMode: "list", resEvent: "" };
 
   /* ---------- ผู้ใช้ ---------- */
-  const me = () => S().teachers.find((t) => t.id === sessionStorage.getItem(SKEY));
+  /* โหมดของจริง: ครูคือบัญชีที่ล็อกอินเว็บกลุ่มสาระอยู่  โหมดตัวอย่าง: เลือกชื่อแล้วใส่ PIN */
+  const me = () => S() && S().teachers.find((t) => t.id === (MF.live ? S().me : sessionStorage.getItem(SKEY)));
   const isAdmin = () => !!me() && me().role === "admin";
   const visibleEvents = () => (isAdmin() ? S().events : S().events.filter((e) => (e.teachers || []).includes(me().id)));
 
@@ -96,6 +97,18 @@
   /* =====================================================================
      เข้าสู่ระบบ
      ===================================================================== */
+  const DEPT_SITE = "/";
+  function renderGate() {
+    const a = MF.auth;
+    const msg = a === "anon" ? ["เข้าสู่ระบบก่อน", "หลังบ้าน MathFest ใช้บัญชีเดียวกับเว็บกลุ่มสาระ เข้าสู่ระบบที่เว็บกลุ่มสาระแล้วกดเมนู MathFest อีกครั้ง", "ไปหน้าเข้าสู่ระบบ"]
+      : a === "unknown" ? ["บัญชีนี้ยังไม่มีชื่อในรายชื่อครู", "ให้หัวหน้ากลุ่มสาระเพิ่มอีเมลนี้ในข้อมูลกลางของเว็บกลุ่มสาระก่อน", "กลับเว็บกลุ่มสาระ"]
+      : a === "loading" ? ["กำลังโหลด…", "", ""]
+      : ["โหลดข้อมูลไม่สำเร็จ", "ตรวจอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง", ""];
+    $("#app").innerHTML = `<div class="login"><div class="login-card">
+      <div><h1>${esc(msg[0])}</h1>${msg[1] ? `<p class="muted">${esc(msg[1])}</p>` : ""}</div>
+      ${a === "error" ? `<button class="btn primary" type="button" data-act="retry">ลองใหม่</button>` : msg[2] ? `<a class="btn primary" href="${DEPT_SITE}">${esc(msg[2])}</a>` : ""}
+    </div></div>`;
+  }
   function renderLogin(err = "", sel = "") {
     $("#app").innerHTML = `<div class="login"><form class="login-card" data-form="login" autocomplete="off">
       <div><h1>หลังบ้านครู</h1><p class="muted">${esc(MF.title())}</p></div>
@@ -138,7 +151,7 @@
         <div class="brand"><b>${esc(MF.title())}</b><span>หลังบ้านครู</span></div>
         <nav class="nav" aria-label="เมนูหลัก">${nav.map(link).join("")}</nav>
         <div class="who"><div><b>${esc(t.name)}</b><small>${t.role === "admin" ? "ผู้ดูแลระบบ" : "ครูผู้ดูแลรายการ"}</small></div>
-          <button class="btn sm ghost" data-act="logout">${ic("out")}ออกจากระบบ</button></div>
+          ${MF.live ? `<a class="btn sm ghost" href="${DEPT_SITE}">${ic("out")}กลับเว็บกลุ่มสาระ</a>` : `<button class="btn sm ghost" data-act="logout">${ic("out")}ออกจากระบบ</button>`}</div>
       </aside>
       <header class="topbar"><b>${esc(MF.title())}</b><small>${esc(t.name)}</small></header>
       <main class="view" id="view" tabindex="-1"></main>
@@ -149,6 +162,7 @@
   }
 
   function render() {
+    if (MF.live && MF.auth !== "ok") { renderGate(); return; }
     if (!me()) { renderLogin(); return; }
     const r = route();
     renderChrome(r);
@@ -471,14 +485,16 @@
       <div class="actions"><button type="button" class="btn sm ghost" data-act="closeModal">ยกเลิก</button><button type="submit" class="btn sm primary">เพิ่มผู้สมัคร</button></div></form>`, "wide");
   }
   const addMembersHtml = (ev) => memberFields(ev.teamSize, ev);
-  function submitAddReg(f) {
+  async function submitAddReg(f) {
     const ev = MF.eventById(f.eventId.value), err = $(".form-err", f);
     const members = Array.from({ length: ev.teamSize }, (_, i) => ({
       sid: f["sid" + i].value.trim(), prefix: f["prefix" + i].value, first: f["first" + i].value.trim(), last: f["last" + i].value.trim(),
       grade: f["grade" + i].value, room: f["room" + i].value, no: f["no" + i].value,
     })).filter((m, i) => i === 0 || m.sid || m.first);
     if (members.some((m) => !m.room || !m.no)) { err.textContent = "กรอกห้องและเลขที่ให้ครบ"; return; }
-    const res = MF.register(ev.id, members, f.teamName ? f.teamName.value.trim() : "");
+    const go = $('button[type="submit"]', f); if (go) go.disabled = true;
+    const res = await MF.register(ev.id, members, f.teamName ? f.teamName.value.trim() : "");
+    if (go) go.disabled = false;
     if (res.error) { err.textContent = res.error + (/ปิดรับ/.test(res.error) ? " (ต้องให้สถานะงานเป็น “เปิดรับสมัคร” และเปิดรายการนี้ไว้)" : ""); return; }
     closeModal(); toast("เพิ่มแล้ว รหัส " + res.reg.code);
   }
@@ -747,11 +763,11 @@
         <div class="sched">${SCHED.map(schedRow).join("")}</div>
         <p class="muted small" style="margin-top:8px">วันที่ต้องเรียงตามลำดับจากบนลงล่าง ช่วงเปลี่ยนอัตโนมัติจะใช้วันเหล่านี้</p>
         <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกกำหนดการ</button></div></form>
-      <form class="card" data-form="teachers"><h2>ครูและรหัส PIN</h2><div class="stack-y" style="gap:10px">
+      ${MF.live ? `<section class="card"><h2>ครูผู้ดูแล</h2><p class="muted">รายชื่อครูและสิทธิ์มาจากเว็บกลุ่มสาระ หัวหน้า รองหัวหน้า และผู้ดูแลระบบแก้ได้ทุกอย่าง ครูคนอื่นดูแลได้เฉพาะรายการที่มีชื่อเป็นครูผู้ดูแล</p></section>` : `<form class="card" data-form="teachers"><h2>ครูและรหัส PIN</h2><div class="stack-y" style="gap:10px">
         ${S().teachers.map((t) => `<div class="t-row"><label class="field"><span>ชื่อ</span><input class="input" name="name_${esc(t.id)}" value="${esc(t.name)}" required></label>
           <label class="field"><span>PIN 4 หลัก</span><input class="input" name="pin_${esc(t.id)}" value="${esc(t.pin)}" inputmode="numeric" maxlength="4" pattern="\\d{4}" required></label>
           <span class="tag">${t.role === "admin" ? "ผู้ดูแลระบบ" : "ครู"}</span></div>`).join("")}</div>
-        <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกครู</button></div></form>
+        <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกครู</button></div></form>`}
       <form class="card" data-form="newyear"><h2>เริ่มงานปีใหม่</h2>
         <p class="muted" style="margin-bottom:12px">ใบสมัคร ผลแข่ง ประกาศ และคำตอบแบบประเมินของปีนี้จะถูกย้ายไปเก็บในคลัง ดูและส่งออกได้ภายหลัง จากนั้นหน้างานจะว่างพร้อมรับปีใหม่ รายการแข่ง ครู และคำถามแบบประเมินยังอยู่ครบ</p>
         <div class="ny-row"><label class="field"><span>ปี พ.ศ. ใหม่</span><input class="input" type="number" name="year" min="2500" max="2700" value="${Number(s.year) + 1}" required></label>
@@ -760,8 +776,8 @@
       <section class="card"><h2>ปีที่ผ่านมา</h2>${arc.length ? `<div class="arc-list">${arc.map((a, i) => { const sids = new Set((a.regs || []).flatMap((r) => r.members.map((m) => m.sid)));
         return `<div class="arc-row"><div><b>${esc(a.eventName || "")} ${esc(a.year)}</b><small>${(a.regs || []).length} ใบสมัคร · ${sids.size} นักเรียนไม่ซ้ำ · ${(a.surveys || []).length} แบบประเมิน</small></div>
           <span class="arc-btns"><button type="button" class="btn sm" data-act="arcRegs" data-i="${i}">ส่งออกผู้สมัคร CSV</button><button type="button" class="btn sm" data-act="arcRes" data-i="${i}">ส่งออกผลแข่ง CSV</button></span></div>`; }).join("")}</div>` : '<p class="muted">ยังไม่มีข้อมูลปีที่ผ่านมา</p>'}</section>
-      <section class="card danger-zone"><h2>ล้างข้อมูล</h2><p class="muted" style="margin-bottom:12px">ผู้สมัคร ผลการแข่ง ประกาศ แบบประเมิน และการตั้งค่าทั้งหมดจะกลับเป็นข้อมูลตัวอย่าง</p>
-        <button class="btn sm danger" data-act="resetData">ล้างข้อมูลกลับเป็นตัวอย่าง</button></section></div>`;
+      ${MF.live ? "" : `<section class="card danger-zone"><h2>ล้างข้อมูล</h2><p class="muted" style="margin-bottom:12px">ผู้สมัคร ผลการแข่ง ประกาศ แบบประเมิน และการตั้งค่าทั้งหมดจะกลับเป็นข้อมูลตัวอย่าง</p>
+        <button class="btn sm danger" data-act="resetData">ล้างข้อมูลกลับเป็นตัวอย่าง</button></section>`}</div>`;
   }
   function saveSettings(f) {
     const s = S().settings, y = Number(f.year.value);
@@ -791,7 +807,8 @@
     if (!Number.isInteger(y) || y <= cur || y > 2700) { toast(`ปีใหม่ต้องมากกว่าปีปัจจุบัน (${cur})`); return; }
     const shift = f.shift.checked;
     if (!(await ask("เริ่มงานปี " + y, `ข้อมูลปี ${cur} (ใบสมัคร ผล ประกาศ แบบประเมิน) จะย้ายไปคลัง และหน้างานจะว่าง${shift ? " วันทั้งหมดเลื่อนไป " + (y - cur) + " ปี" : " วันที่ไม่เปลี่ยน"} ย้อนกลับไม่ได้`, "เริ่มงานปีใหม่", true))) return;
-    MF.startNewYear(y, shift); render(); toast("เริ่มงานปี " + y + " แล้ว");
+    try { await MF.startNewYear(y, shift); } catch (e) { toast(e.message || "เริ่มปีใหม่ไม่สำเร็จ"); return; }
+    render(); toast("เริ่มงานปี " + y + " แล้ว");
   }
   /* ส่งออกจากคลังปีเก่า */
   function exportArchive(i, kind) {
@@ -830,11 +847,12 @@
      ===================================================================== */
   const ACT = {
     logout() { sessionStorage.removeItem(SKEY); closeModal(); renderLogin(); },
+    async retry() { renderGate(); await MF.reload(); render(); },
     closeModal,
     more() {
       const nav = allowed().filter((r) => !TABS.includes(r.id));
       openModal(`<nav class="moresheet" aria-label="เมนูเพิ่มเติม">${nav.map((r) => `<a href="#/${r.id}"${r.id === route().id ? ' aria-current="page"' : ""}>${ic(r.id)}<span>${r.label}</span></a>`).join("")}
-        <button type="button" data-act="logout">${ic("out")}<span>ออกจากระบบ (${esc(me().name)})</span></button></nav>`, "sheetb");
+        ${MF.live ? `<a href="${DEPT_SITE}">${ic("out")}<span>กลับเว็บกลุ่มสาระ (${esc(me().name)})</span></a>` : `<button type="button" data-act="logout">${ic("out")}<span>ออกจากระบบ (${esc(me().name)})</span></button>`}</nav>`, "sheetb");
     },
     async phase(b) {
       if (S().settings.phaseMode === "auto") return;
@@ -975,5 +993,8 @@
     setTimeout(() => { const a = document.activeElement; if (pendingRender && !(a && a.closest && a.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); }, 300);
   });
 
-  render();
+  /* บันทึกไม่สำเร็จ (เช่นเน็ตหลุดหรือไม่มีสิทธิ์) ข้อมูลบนจอจะโหลดใหม่จากฐานข้อมูล */
+  MF.onError((msg) => toast(msg));
+  if (MF.live) renderGate();
+  MF.ready.then(() => { document.title = "หลังบ้าน " + MF.title(); render(); });
 })();

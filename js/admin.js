@@ -213,6 +213,7 @@
         <div class="stat"><b class="num">${evs.length}</b><span>รายการแข่ง (รุ่น)</span></div>
         <div class="stat"><b class="num">${(S().surveys || []).length}</b><span>แบบประเมินที่ตอบแล้ว</span></div>
       </div>
+      ${studentLinkCard()}
       <div class="two">
         <section class="card"><h2>รายการที่ต้องทำ</h2>
           ${todoItems.length ? `<ul class="todo">${todoItems.map((t) => `<li><span class="dot ${t.lvl}"></span><span class="tx">${t.text}</span><a class="btn sm" href="${t.href}">${esc(t.go)}</a></li>`).join("")}</ul>`
@@ -224,6 +225,42 @@
       <section><h2 class="sec-h">แต่ละรายการแข่ง</h2>
         <div class="evcards">${evs.map(evCard).join("") || '<div class="empty">คุณยังไม่ได้รับมอบหมายรายการแข่ง</div>'}</div></section>
     </div>`;
+  }
+  /* ---------- ลิงก์หน้าสมัครของนักเรียน ---------- */
+  const studentUrl = () => new URL("./", location.href).href;
+  function qrOf(url) { const q = qrcode(0, "M"); q.addData(url); q.make(); return q; }
+  function studentLinkCard() {
+    const url = studentUrl();
+    let svg = "";
+    try { svg = qrOf(url).createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { /* ไม่มีตัวสร้าง QR */ }
+    return `<section class="card stu-link"><div class="stu-tx"><h2>หน้าสมัครของนักเรียน</h2>
+        <p class="muted small">ส่งลิงก์นี้ในกลุ่มไลน์ หรือพิมพ์ QR ติดบอร์ด นักเรียนเปิดได้โดยไม่ต้องล็อกอิน</p>
+        <p class="stu-url">${esc(url)}</p>
+        <div class="stu-btns"><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">เปิดหน้านักเรียน</a>
+          <button type="button" class="btn sm ghost" data-act="copyStuLink">คัดลอกลิงก์</button>
+          ${svg ? '<button type="button" class="btn sm ghost" data-act="saveQr">บันทึกรูป QR</button>' : ""}</div></div>
+      ${svg ? `<div class="stu-qr" aria-label="QR ไปหน้าสมัครของนักเรียน" role="img">${svg}</div>` : ""}</section>`;
+  }
+  async function copyStuLink() {
+    const url = studentUrl();
+    try { await navigator.clipboard.writeText(url); toast("คัดลอกลิงก์แล้ว"); }
+    catch (e) { window.prompt("คัดลอกลิงก์นี้", url); }
+  }
+  /* รูป QR พร้อมหัวข้อและลิงก์ สำหรับพิมพ์ติดบอร์ดหรือส่งในไลน์ */
+  function saveQr() {
+    const url = studentUrl(), q = qrOf(url), n = q.getModuleCount();
+    const cell = 20, quiet = 4 * cell, W = n * cell + quiet * 2, top = 150, H = top + W + 90;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#111"; g.textAlign = "center";
+    g.font = "bold 56px Sarabun, sans-serif"; g.fillText("สมัครแข่ง MathFest " + S().settings.year, W / 2, 90);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(quiet + c * cell, top + quiet + r * cell, cell, cell);
+    g.font = "28px Sarabun, sans-serif"; g.fillText(url, W / 2, top + W + 40);
+    const a = document.createElement("a");
+    a.href = cv.toDataURL("image/png"); a.download = "MathFest-" + S().settings.year + "-QR.png";
+    document.body.appendChild(a); a.click(); a.remove();
+    toast("บันทึกรูป QR แล้ว");
   }
   function evCard(ev) {
     const rs = MF.regsFor(ev.id);
@@ -846,6 +883,7 @@
      ตัวจัดการเหตุการณ์ (delegation)
      ===================================================================== */
   const ACT = {
+    copyStuLink, saveQr,
     logout() { sessionStorage.removeItem(SKEY); closeModal(); renderLogin(); },
     async retry() { renderGate(); await MF.reload(); render(); },
     closeModal,

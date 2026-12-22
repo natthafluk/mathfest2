@@ -175,10 +175,12 @@
      - ตัวอย่าง (ไม่ได้ตั้ง): ข้อมูลจำลองใน localStorage เหมือน prototype เดิม */
   const BE = window.MF_BACKEND || null;
   const LIVE = !!(BE && window.supabase);
-  const sb = LIVE ? window.supabase.createClient(BE.url, BE.key) : null;
+  /* เน็ตค้างเกิน 20 วินาทีให้ถือว่าส่งไม่สำเร็จ จะได้แจ้งผู้ใช้และลองใหม่ */
+  const netFetch = (url, opt = {}) => fetch(url, opt.signal || !AbortSignal.timeout ? opt : { ...opt, signal: AbortSignal.timeout(20000) });
+  const sb = LIVE ? window.supabase.createClient(BE.url, BE.key, { global: { fetch: netFetch } }) : null;
   /* เว็บจริงตัด .html ออกจากที่อยู่ (/mathfest/admin) จึงรับได้ทั้งสองแบบ */
   const ADMIN_PAGE = /\/admin(\.html)?$/.test(location.pathname);
-  let state, synced = null, auth = LIVE ? "loading" : "demo";
+  let state, synced = null, cfgAt = null, auth = LIVE ? "loading" : "demo";
   const listeners = new Set();
   const notify = () => listeners.forEach((f) => f(state));
   let onError = (msg) => console.error(msg);
@@ -193,9 +195,9 @@
     return seed();
   }
   function save() {
-    if (!LIVE) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} notify(); return Promise.resolve(); }
+    if (!LIVE) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} notify(); return Promise.resolve(true); }
     notify();
-    return ADMIN_PAGE && auth === "ok" ? push() : Promise.resolve();
+    return ADMIN_PAGE && auth === "ok" ? push() : Promise.resolve(true);
   }
 
   /* ----- โหมดของจริง: อ่าน ----- */
@@ -215,19 +217,24 @@
       if (data.length < 1000) return out;
     }
   }
-  async function loadAdmin() {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { auth = "anon"; return; }
+  /* soft = โหลดเงียบ ๆ ระหว่างใช้งาน ถ้ามีงานที่ยังไม่ได้บันทึกจะไม่ทับ */
+  async function loadAdmin(soft) {
+    const { data: { session }, error: sErr } = await sb.auth.getSession();
+    if (sErr && !(sErr.status >= 400 && sErr.status < 500)) throw sErr;
+    if (!session) { if (!soft) auth = "anon"; return; }
     const { data: me, error } = await sb.rpc("current_teacher");
-    if (error || !me) { auth = "unknown"; return; }
+    if (error) throw error; /* เน็ตหลุดไม่ใช่ "ไม่มีชื่อในรายชื่อครู" */
+    if (!me) { if (!soft) auth = "unknown"; return; }
     const [cfg, dir, regs, results, surveys, archive] = await Promise.all([
-      sb.from("mf_config").select("data").eq("id", 1).single(),
+      sb.from("mf_config").select("data,updated_at").eq("id", 1).single(),
       sb.from("teacher_directory").select("*"),
       fetchAll("mf_regs", "code"), fetchAll("mf_results", "event_id"), fetchAll("mf_surveys", "at"),
       sb.from("mf_archive").select("*").order("year"),
     ]);
     for (const r of [cfg, dir, archive]) if (r.error) throw r.error;
+    if (soft && dirty()) return;
     const c = cfg.data.data, yr = Number(c.settings.year);
+    cfgAt = cfg.data.updated_at;
     const resOf = (y) => Object.fromEntries(results.filter((r) => r.year === y).map((r) => [r.event_id, { scores: r.scores || {}, published: !!r.published }]));
     state = {
       ...c,
@@ -242,6 +249,7 @@
     };
     synced = snap();
     auth = "ok";
+    if (applyDrafts()) push();
   }
   async function loadStudent() {
     const { data, error } = await sb.rpc("mf_public");
@@ -254,39 +262,97 @@
   }
   async function reload() {
     try { await (ADMIN_PAGE ? loadAdmin() : loadStudent()); }
-    catch (e) { auth = "error"; console.error(e); }
+    catch (e) { console.error(e); if (auth !== "ok" && auth !== "public") auth = "error"; } /* เคยโหลดได้แล้ว: คงข้อมูลบนจอไว้ */
     if (!state) state = { ...seed(), regs: [], results: {}, surveys: [], announcements: [] };
     notify();
   }
+  /* กลับมาที่แท็บนี้: ดึงงานที่ครูคนอื่นแก้ ไม่ทำถ้ายังมีงานค้างบันทึก */
+  async function refresh() {
+    if (!LIVE || !ADMIN_PAGE || auth !== "ok" || dirty()) return;
+    const before = JSON.stringify([snap(), state.surveys.length]);
+    try { await loadAdmin(true); } catch (e) { return; }
+    if (JSON.stringify([snap(), state.surveys.length]) !== before) notify();
+  }
 
-  /* ----- โหมดของจริง: เขียน (หลังบ้าน) เทียบกับข้อมูลที่บันทึกล่าสุด แล้วส่งเฉพาะส่วนที่เปลี่ยน ----- */
-  let queue = Promise.resolve();
+  /* ----- โหมดของจริง: เขียน (หลังบ้าน) เทียบกับข้อมูลที่บันทึกล่าสุด แล้วส่งเฉพาะส่วนที่เปลี่ยน
+     ส่วนไหนส่งไม่ถึงเพราะเน็ต จะยังนับว่าค้าง และลองส่งใหม่เองจนสำเร็จ ----- */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const copy = (x) => JSON.parse(JSON.stringify(x));
+  const dirty = () => !!synced && !same(snap(), synced);
+  /* คะแนนที่ต่างจากที่บันทึกแล้ว: { รหัสใบสมัคร: คะแนน หรือ null ถ้าลบออก } */
+  function scorePatch(now = {}, was = {}) {
+    const p = {};
+    for (const k of new Set([...Object.keys(now), ...Object.keys(was)])) if (now[k] !== was[k]) p[k] = now[k] === undefined ? null : now[k];
+    return p;
+  }
+  /* คะแนนที่ยังส่งไม่ถึง เก็บสำรองในเครื่อง เผื่อปิดหน้าไปก่อนเน็ตกลับมา */
+  const DRAFT = "mathfest:unsaved-scores";
+  const refused = new Set(); /* รายการที่ฐานข้อมูลไม่ให้แก้ ไม่ต้องลองส่งซ้ำ */
+  function keepDrafts() {
+    const ev = {};
+    for (const [id, r] of Object.entries(state.results || {})) { if (refused.has(id)) continue; const p = scorePatch(r.scores, (synced.results[id] || {}).scores); if (Object.keys(p).length) ev[id] = p; }
+    try { if (Object.keys(ev).length) localStorage.setItem(DRAFT, JSON.stringify({ me: state.me, year: state.settings.year, at: Date.now(), ev })); else localStorage.removeItem(DRAFT); } catch (e) {}
+  }
+  function applyDrafts() {
+    let d; try { d = JSON.parse(localStorage.getItem(DRAFT)); } catch (e) {}
+    if (!d || d.me !== state.me || d.year !== state.settings.year || Date.now() - d.at > 3 * 864e5) return false;
+    for (const [id, p] of Object.entries(d.ev)) {
+      const r = (state.results[id] ||= { scores: {}, published: false });
+      for (const [k, v] of Object.entries(p)) if (v === null) delete r.scores[k]; else if (state.regs.some((x) => x.id === k)) r.scores[k] = v;
+    }
+    return dirty();
+  }
+
+  let queue = Promise.resolve(), retryT = null, saving = "ok", onSaving = () => {};
+  const setSaving = (s) => { if (saving !== s) { saving = s; onSaving(s); } };
+  /* คืน true เมื่อบันทึกถึงฐานข้อมูลแล้ว */
   function push() {
-    queue = queue.then(pushNow).catch(async (e) => {
-      onError(e && e.message ? e.message : "บันทึกไม่สำเร็จ");
-      await reload();
-    });
-    return queue;
+    const run = queue.then(async () => {
+      clearTimeout(retryT);
+      const res = await pushNow();
+      if (res.hard) { onError(res.hard); keepDrafts(); await reload(); if (!dirty()) setSaving("ok"); return false; }
+      keepDrafts();
+      if (res.soft) { setSaving(res.soft); retryT = setTimeout(push, 6000); return false; }
+      setSaving("ok");
+      return true;
+    }).catch((e) => { console.error(e); setSaving("offline"); retryT = setTimeout(push, 6000); return false; });
+    queue = run;
+    return run;
   }
   async function pushNow() {
-    const now = snap(), was = synced;
-    synced = now;
-    const yr = Number(now.cfg.settings.year), ops = [];
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    if (!same(now.cfg, was.cfg)) ops.push(["ตั้งค่างาน", sb.from("mf_config").update({ data: now.cfg, updated_at: new Date().toISOString() }).eq("id", 1).select("id")]);
-    for (const [eid, r] of Object.entries(now.results))
-      if (!same(r, was.results[eid])) ops.push(["ผลการแข่ง", sb.from("mf_results").upsert({ year: yr, event_id: eid, scores: r.scores || {}, published: !!r.published, updated_at: new Date().toISOString() }).select("event_id")]);
+    const now = snap(), was = synced, yr = Number(now.cfg.settings.year), ops = [];
+    const add = (label, q, done, none, ev) => ops.push({ label, q, done, none, ev });
+    if (!same(now.cfg, was.cfg))
+      add("ตั้งค่างาน", sb.from("mf_config").update({ data: now.cfg, updated_at: new Date().toISOString() }).eq("id", 1).eq("updated_at", cfgAt).select("updated_at"),
+        (d) => { synced.cfg = now.cfg; cfgAt = d[0].updated_at; }, "มีคนอื่นแก้การตั้งค่าไปก่อนแล้ว โหลดข้อมูลล่าสุดให้แล้ว แก้ใหม่อีกครั้ง");
+    for (const [eid, r] of Object.entries(now.results)) {
+      const o = was.results[eid] || {};
+      if (!same(r, was.results[eid])) add("ผลการแข่ง", sb.rpc("mf_save_scores", { p_event: eid, p_scores: scorePatch(r.scores, o.scores), p_published: !!r.published === !!o.published ? null : !!r.published }),
+        () => { synced.results[eid] = r; refused.delete(eid); }, "", eid);
+    }
     const old = new Map(was.regs.map((r) => [r.id, r])), cur = new Set(now.regs.map((r) => r.id));
     const gone = was.regs.filter((r) => !cur.has(r.id)).map((r) => r.id);
-    if (gone.length) ops.push(["ลบใบสมัคร", sb.from("mf_regs").delete().in("id", gone).select("id")]);
+    if (gone.length) add("การลบใบสมัคร", sb.from("mf_regs").delete().in("id", gone).select("id"), () => { synced.regs = synced.regs.filter((r) => !gone.includes(r.id)); });
+    /* ส่งเฉพาะสถานะเช็คชื่อ ชื่อในใบสมัครแก้ผ่าน editReg จึงไม่ทับคู่ที่เพิ่งเพิ่ม */
     for (const r of now.regs) {
       const o = old.get(r.id);
-      if (o && (o.status !== r.status || o.teamName !== r.teamName || !same(o.members, r.members)))
-        ops.push(["ใบสมัคร", sb.from("mf_regs").update({ status: r.status, team_name: r.teamName || "", members: r.members }).eq("id", r.id).select("id")]);
+      if (o && o.status !== r.status) add("การเช็คชื่อ", sb.from("mf_regs").update({ status: r.status }).eq("id", r.id).select("id"),
+        () => { const x = synced.regs.find((y) => y.id === r.id); if (x) x.status = r.status; });
     }
-    const res = await Promise.all(ops.map(([, q]) => q));
-    const i = res.findIndex((x) => x.error || !x.data || !x.data.length);
-    if (i >= 0) throw new Error(`บันทึก${ops[i][0]}ไม่สำเร็จ ${res[i].error ? "ลองใหม่อีกครั้ง" : "ไม่มีสิทธิ์แก้ส่วนนี้"}`);
+    const res = await Promise.all(ops.map((o) => o.q));
+    let hard = "", soft = "";
+    res.forEach((x, i) => {
+      const o = ops[i];
+      if (!x.error && x.data && x.data.length !== 0) return o.done(x.data);
+      if (x.error && x.status === 401) soft = "login";
+      else if (x.error && (!x.status || x.status === 408 || x.status === 429 || x.status >= 500)) soft = soft || "offline";
+      else { if (o.ev) refused.add(o.ev); hard = hard || (!x.error && o.none) || `บันทึก${o.label}ไม่สำเร็จ ${!x.error || x.error.code === "42501" ? "ไม่มีสิทธิ์แก้ส่วนนี้" : "ลองใหม่อีกครั้ง"}`; }
+    });
+    return { hard, soft };
+  }
+  if (LIVE && ADMIN_PAGE) {
+    window.addEventListener("online", () => { if (dirty()) push(); });
+    window.addEventListener("beforeunload", (e) => { if (auth === "ok" && dirty()) { e.preventDefault(); e.returnValue = ""; } });
   }
 
   if (LIVE) state = null;
@@ -318,6 +384,13 @@
     return cur;
   }
   const phase = () => (state.settings.phaseMode === "auto" ? autoPhase() : state.settings.phase);
+  /* แบบประเมิน: before / open / closed (ตรงกับ mf_survey_state ในฐานข้อมูล) */
+  function surveyState(now = Date.now()) {
+    const st = state.settings, p = phase();
+    if (p !== "results" && p !== "survey") return "before";
+    if (st.surveyClose && now >= dayStart(st.surveyClose) + 864e5) return "closed";
+    return p === "survey" || now >= dayStart(st.surveyOpen || st.resultDate) ? "open" : "before";
+  }
   const phaseIndex = (p = phase()) => PHASES.findIndex((x) => x.id === p);
 
   /* วันที่ภาษาไทยมี พ.ศ. เสมอ (ยกเว้น year:false) และไม่ตัดบรรทัดกลางวันที่ */
@@ -344,18 +417,19 @@
   function overlaps(a, b) { return a.date === b.date && a.start < b.end && b.start < a.end; }
 
   /* ตรวจก่อนสมัคร คืนข้อความผิดพลาดแรกที่เจอ หรือ null */
-  function checkRegistration(eventId, members) {
+  function checkRegistration(eventId, members, skipId = null) {
     const ev = eventById(eventId);
     if (!ev) return "ไม่พบรายการแข่งนี้";
-    if (phase() !== "open" || !ev.open) return "รายการนี้ปิดรับสมัครแล้ว";
+    if (!ADMIN_PAGE && (phase() !== "open" || !ev.open)) return "รายการนี้ปิดรับสมัครแล้ว";
     if (members.length < 1 || members.length > ev.teamSize) return ev.teamSize > 1 ? `รายการนี้สมัครได้ 1–${ev.teamSize} คน` : "รายการนี้แข่งเดี่ยว สมัครได้คนเดียว";
     for (const m of members) {
       if (!/^\d{5}$/.test(m.sid)) return "เลขประจำตัวนักเรียนต้องเป็นตัวเลข 5 หลัก";
       if (!m.first || !m.last) return "กรอกชื่อและนามสกุลให้ครบ";
+      if (!(Number(m.no) >= 1 && Number(m.no) <= 99)) return "ใส่เลขที่ให้ถูกต้อง";
       if (!ev.grades.includes(Number(m.grade))) return `${m.first} อยู่ ม.${m.grade} แต่รายการนี้รับ ${ev.level}`;
-      const mine = state.regs.filter((r) => r.members.some((x) => x.sid === m.sid));
+      const mine = state.regs.filter((r) => r.id !== skipId && r.members.some((x) => x.sid === m.sid));
       if (mine.some((r) => r.eventId === eventId)) return `${m.first} สมัครรายการนี้ไว้แล้ว`;
-      const clash = mine.map((r) => eventById(r.eventId)).find((o) => overlaps(o, ev));
+      const clash = mine.map((r) => eventById(r.eventId)).find((o) => o && overlaps(o, ev));
       if (clash) return `${m.first} มีแข่ง${eventTitle(clash)} เวลา ${clash.start}–${clash.end} ชนกับรายการนี้`;
     }
     if (new Set(members.map((m) => m.sid)).size !== members.length) return "สมาชิกในทีมซ้ำกัน";
@@ -392,9 +466,8 @@
     if (!reg) return { error: "ไม่พบใบสมัครนี้" };
     const ev = eventById(reg.eventId);
     if (reg.members.length >= ev.teamSize) return { error: "ทีมนี้ครบแล้ว" };
-    const others = state.regs; state.regs = others.filter((r) => r !== reg);
-    const err = checkRegistration(reg.eventId, [...reg.members, m]);
-    state.regs = others;
+    if (reg.members.some((x) => x.sid === m.sid)) return { error: "สมาชิกในทีมซ้ำกัน" };
+    const err = checkRegistration(reg.eventId, [m], reg.id);
     if (err) return { error: err };
     if (LIVE) {
       const { data, error } = await sb.rpc("mf_add_member", { p_token: reg.token, p_member: m });
@@ -407,20 +480,59 @@
     return { reg };
   }
 
-  /* ใบสมัครทั้งหมดของเลขประจำตัวนี้ (ใช้แค่เลขประจำตัว) ใบที่เครื่องนี้ส่งเองยังเก็บรหัสลับไว้ */
+  /* ครูแก้ชื่อในใบสมัคร หรือเพิ่ม/เอาคู่ออก ทำได้ทุกช่วงงาน */
+  async function editReg(regId, members) {
+    const reg = state.regs.find((r) => r.id === regId);
+    if (!reg) return { error: "ไม่พบใบสมัครนี้" };
+    const err = checkRegistration(reg.eventId, members, regId);
+    if (err) return { error: err };
+    if (LIVE) {
+      const { data, error } = await sb.rpc("mf_edit_reg", { p_id: regId, p_members: members });
+      if (error || !data) return { error: "บันทึกไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่" };
+      if (data.error) return { error: data.error };
+      const live = state.regs.find((r) => r.id === regId), was = synced.regs.find((r) => r.id === regId);
+      if (live) live.members = data.reg.members;
+      if (was) was.members = copy(data.reg.members);
+      notify(); return { reg: live };
+    }
+    reg.members = members.map((m) => ({ ...m, grade: Number(m.grade), room: Number(m.room), no: Number(m.no) })); save();
+    return { reg };
+  }
+
+  /* ใบสมัครทั้งหมดของเลขประจำตัวนี้ คืน { regs } หรือ { error }  ใบที่เครื่องนี้ส่งเองมีข้อมูลครบกว่า จึงอัปเดตเฉพาะสถานะ */
   async function lookupSid(sid) {
     sid = String(sid || "").trim();
     if (LIVE && /^\d{5}$/.test(sid)) {
-      const { data } = await sb.rpc("mf_find_sid", { p_sid: sid });
-      (data || []).forEach((r) => { const i = state.regs.findIndex((x) => x.id === r.id); if (i >= 0) state.regs[i] = { ...state.regs[i], ...r }; else state.regs.push(r); });
+      const { data, error } = await sb.rpc("mf_find_sid", { p_sid: sid });
+      if (error) return { error: /mf_too_many/.test(error.message) ? "มีการค้นหาจากเครือข่ายนี้ถี่เกินไป รอ 10 นาทีแล้วลองใหม่" : "ค้นหาไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่" };
+      const ids = new Set(data.map((r) => r.id));
+      /* ใบที่ครูลบหรือเอาชื่อออกแล้ว ไม่ต้องแสดงต่อ */
+      state.regs = state.regs.filter((r) => ids.has(r.id) || !r.members.some((m) => m.sid === sid));
+      data.forEach((r) => {
+        const i = state.regs.findIndex((x) => x.id === r.id), o = state.regs[i];
+        if (!o) state.regs.push(r);
+        else state.regs[i] = { ...o, ...r, members: o.token && o.members.length === r.members.length && o.members.every((m, k) => m.first === r.members[k].first && m.last === r.members[k].last) ? o.members : r.members };
+      });
     }
-    return state.regs.filter((r) => r.members.some((m) => m.sid === sid));
+    return { regs: state.regs.filter((r) => r.members.some((m) => m.sid === sid)) };
+  }
+  /* ล้างเลขประจำตัวและใบสมัครที่เครื่องนี้จำไว้ (เครื่องที่ใช้ร่วมกัน) */
+  async function forgetDevice() {
+    if (!LIVE) return;
+    try { localStorage.removeItem(TOKENS); } catch (e) {}
+    await reload();
   }
 
-  /* ส่งแบบประเมิน */
+  /* ส่งแบบประเมิน เครื่องหนึ่งนับหนึ่งคำตอบ */
+  function deviceId() {
+    const K = "mathfest:device"; let id = null;
+    try { id = localStorage.getItem(K); } catch (e) {}
+    if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); try { localStorage.setItem(K, id); } catch (e) {} }
+    return id;
+  }
   async function submitSurvey(entry) {
     if (!LIVE) { state.surveys.push(entry); save(); return {}; }
-    const { data, error } = await sb.rpc("mf_submit_survey", { p: entry });
+    const { data, error } = await sb.rpc("mf_submit_survey", { p: { ...entry, device: deviceId() } });
     if (error || !data) return { error: "ส่งไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่" };
     return data.error ? { error: data.error } : {};
   }
@@ -463,7 +575,7 @@
   async function startNewYear(newYear, shiftDates = true) {
     if (LIVE) {
       /* เก็บการตั้งค่าปีนี้ไว้ ใบสมัคร ผล และแบบประเมินอยู่ในฐานข้อมูลตามปีอยู่แล้ว ไม่ต้องลบ */
-      await queue;
+      if (dirty() && !(await push())) throw new Error("ยังบันทึกงานล่าสุดไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่");
       const a = await sb.from("mf_archive").upsert({ year: Number(state.settings.year), data: cfgOf(state) }).select("year");
       if (a.error || !a.data.length) throw new Error("เก็บข้อมูลปีนี้ไม่สำเร็จ ยังไม่ได้เริ่มปีใหม่");
     }
@@ -477,7 +589,7 @@
     state.events.forEach((e) => (e.date = shift(e.date)));
     st.year = Number(newYear); st.phase = "soon"; st.phaseMode = "manual";
     state.regs = []; state.results = {}; state.surveys = []; state.announcements = [];
-    if (LIVE) { synced.regs = []; synced.results = {}; await save(); await reload(); return; }
+    if (LIVE) { synced.regs = []; synced.results = {}; const ok = await save(); await reload(); if (!ok) throw new Error("เริ่มปีใหม่ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่"); return; }
     save();
   }
 
@@ -486,8 +598,8 @@
     get state() { return state; },
     save, subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
     reset() { if (!LIVE) { state = seed(); save(); } },
-    get live() { return LIVE; }, get auth() { return auth; }, ready, reload, lookupSid, submitSurvey,
-    onError: (f) => { onError = f; },
+    get live() { return LIVE; }, get auth() { return auth; }, ready, reload, refresh, lookupSid, forgetDevice, submitSurvey, editReg, surveyState,
+    onError: (f) => { onError = f; }, onSaving: (f) => { onSaving = f; }, get saving() { return saving; }, retrySave: () => push(),
     /* จำนวนที่สมัครของรุ่นนี้ (หน้านักเรียนโหมดของจริงไม่มีรายชื่อทุกคน ใช้ตัวเลขจากฐานข้อมูล) */
     count: (id) => (state.counts && state.counts[id] != null ? state.counts[id] : regsFor(id).length),
     fam, eventById, regsFor, phase, autoPhase, phaseStarts, phaseIndex, fullName, eventTitle, teacherNames, overlaps,

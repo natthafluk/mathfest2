@@ -7,18 +7,24 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ME_KEY = "mathfest2:me";
   const getMe = () => { try { return JSON.parse(localStorage.getItem(ME_KEY)) || []; } catch (e) { return []; } };
+  /* ตัวแรกคือเจ้าของเครื่องคนล่าสุด */
+  const mySid = () => getMe()[0] || "";
+  const myEvents = () => new Set(mySid() ? MF.findBySid(mySid()).map((r) => r.eventId) : []);
   const addMe = (sid) => { const m = getMe().filter((x) => x !== sid); m.unshift(sid); try { localStorage.setItem(ME_KEY, JSON.stringify(m.slice(0, 4))); } catch (e) {} };
 
   const phase = () => MF.phase();
   const pIdx = () => MF.phaseIndex();
   const atLeast = (id) => pIdx() >= MF.phaseIndex(id);
-  const families = () => Object.keys(MF.FAMILIES);
+  /* เรียงตามลำดับรายการแข่ง (ฐานข้อมูลไม่เก็บลำดับของ families) */
+  const families = () => [...new Set(S().events.map((e) => e.family))].filter((f) => MF.FAMILIES[f]);
   const eventsOf = (f) => S().events.filter((e) => e.family === f);
   const D = (iso, o) => MF.thaiDate(iso, o);
   /* รุ่นของรายการในวันหนึ่ง: ถ้าแข่งครบทุกรุ่นในวันเดียวกันไม่ต้องบอกรุ่น */
-  const famLabel = (f, evs) => MF.FAMILIES[f].name + (evs.length < eventsOf(f).length ? " " + evs.map((e) => e.level).join(", ") : "");
+  const famLabel = (f, evs) => esc(MF.FAMILIES[f].name + (evs.length < eventsOf(f).length ? " " + evs.map((e) => e.level).join(", ") : ""));
   const kindTag = (ev) => `<span class="kind-tag">${ev.teamSize > 1 ? "เดี่ยว/ทีม 2 คน" : "เดี่ยว"}</span>`;
   const famDates = (f) => [...new Set(eventsOf(f).map((e) => e.date))].sort();
+  const evT = (ev) => esc(MF.eventTitle(ev));
+  const unit = (ev) => (ev.teamSize > 1 ? "ทีม" : "คน");
   const color = (f) => "c-" + MF.FAMILIES[f].color;
 
   function toast(msg) {
@@ -106,7 +112,7 @@
       case "soon": return { at: st.regOpen, label: "เปิดรับสมัครในอีก" };
       case "open": return { at: st.regClose, label: "ปิดรับสมัครในอีก" };
       case "closed": case "listed": return { at: firstStart(), label: "เริ่มแข่งวันแรกในอีก" };
-      case "live": { const n = nextEvent(); return n ? { at: startOf(n), label: `รายการถัดไป ${MF.FAMILIES[n.family].name} ในอีก` } : null; }
+      case "live": { const n = nextEvent(); return n ? { at: startOf(n), label: `รายการถัดไป ${esc(MF.FAMILIES[n.family].name)} ในอีก` } : null; }
       default: return null;
     }
   }
@@ -130,7 +136,7 @@
   }
 
   function heroText() {
-    const st = S().settings, p = phase(), n = families().length, rg = compRange();
+    const st = S().settings, p = phase(), n = families().length, rg = compRange(), sv = MF.surveyState() === "open";
     const d = (iso) => D(iso, { long: true });
     const status = {
       soon: `เปิดรับสมัคร ${d(st.regOpen)}`,
@@ -139,7 +145,7 @@
       listed: "ประกาศรายชื่อผู้เข้าแข่งขันแล้ว",
       live: "อยู่ระหว่างการแข่งขัน",
       results: "ประกาศผลการแข่งขันแล้ว",
-      survey: "ขอเชิญตอบแบบประเมินความพึงพอใจ",
+      survey: sv ? "ขอเชิญตอบแบบประเมินความพึงพอใจ" : "ประกาศผลการแข่งขันแล้ว",
     }[p];
     const lines = [`เทศกาลคณิตศาสตร์ ประจำปี ${st.year}`,
       `การแข่งขันทักษะคณิตศาสตร์ ${n} รายการ ${rg} เวลา 16.00 น. ${status}`];
@@ -149,8 +155,8 @@
       closed: [`<a class="btn sun" href="#/me">ดูใบสมัคร</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],
       listed: [`<a class="btn sun" href="#/me">ดูใบสมัครและสถานที่แข่ง</a>`, `<a class="btn" href="#/events">ดูรายชื่อทุกรายการ</a>`],
       live: [`<a class="btn sun" href="#/me">ดูใบสมัครและสถานที่แข่ง</a>`, `<a class="btn" href="#/schedule">ตารางแข่ง</a>`],
-      results: [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/survey">ทำแบบประเมิน</a>`],
-      survey: [`<a class="btn sun" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`],
+      results: [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, sv ? `<a class="btn" href="#/survey">ทำแบบประเมิน</a>` : `<a class="btn" href="#/me">ดูใบสมัคร</a>`],
+      survey: sv ? [`<a class="btn sun" href="#/survey">ทำแบบประเมิน</a>`, `<a class="btn" href="#/results">ดูผลการแข่ง</a>`] : [`<a class="btn sun" href="#/results">ดูผลการแข่ง</a>`, `<a class="btn" href="#/me">ดูใบสมัคร</a>`],
     }[p];
     return `<div class="hero-copy"><p class="hero-school">${esc(S().settings.school)}</p><h1>${lines[0]}</h1><p>${esc(lines[1])}</p><div class="hero-cta">${cta.join("")}</div></div>`;
   }
@@ -174,7 +180,7 @@
 
   /* ---------- กำหนดการ: ส่วนที่ 2 วันแข่งแต่ละรายการ (แถบเลื่อนข้าง) ---------- */
   function dayStrip() {
-    const mine = new Set(getMe().flatMap((sid) => MF.findBySid(sid).map((r) => r.eventId)));
+    const mine = myEvents();
     const nx = nextEvent();
     return `<div class="days" id="days">${compDays().map((d) => {
       const dt = new Date(d.date + "T12:00:00+07:00"), f = d.fams[0], ev0 = d.events.slice().sort((a, b) => a.start.localeCompare(b.start))[0];
@@ -200,11 +206,11 @@
   function ticketHTML(f) {
     const F = MF.FAMILIES[f], evs = eventsOf(f), ds = famDates(f);
     const when = ds.length === 1 ? `${D(ds[0], { weekday: true })} ${evs[0].start}${"\u00a0"}น.`
-      : evs.map((e) => `${e.level} ${D(e.date)}`).join(" · ");
+      : evs.map((e) => `${esc(e.level)} ${D(e.date)}`).join(" · ");
     return `<button class="ticket ${color(f)}" data-fam="${f}">
       <span class="stub">${MF.glyph(f, 52)}</span>
-      <span class="body"><h3>${F.name} ${kindTag(evs[0])}</h3><p>${when}</p>
-      <span class="levels">${evs.map((e) => `<span class="lv">${e.level}</span>`).join("")}</span></span>
+      <span class="body"><h3>${esc(F.name)} ${kindTag(evs[0])}</h3><p>${when}</p>
+      <span class="levels">${evs.map((e) => `<span class="lv">${esc(e.level)}</span>`).join("")}</span></span>
     </button>`;
   }
 
@@ -240,20 +246,49 @@
 
   /* ================= SHEET ================= */
   const sheet = $("#sheet"), sheetBody = $("#sheet-body");
-  let sheetReturn = null;
+  let sheetReturn = null, closeT = null, opener = null;
+  let dirty = false; /* กรอกฟอร์มค้างไว้ ถามก่อนปิด */
+  const behind = [view, $(".tabbar")];
+  /* เปลี่ยนเนื้อหาในแผ่นที่เปิดอยู่ */
+  function setSheet(html) {
+    dirty = false; stay();
+    sheetBody.innerHTML = html; $(".sheet").scrollTop = 0;
+    const h = sheetBody.querySelector("h2"); if (h) { h.id = "sheet-title"; h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
   function openSheet(html, onClose) {
-    sheetBody.innerHTML = html; sheet.hidden = false; sheet.classList.remove("closing");
+    clearTimeout(closeT);
+    if (sheet.hidden) opener = document.activeElement;
+    sheet.hidden = false; sheet.classList.remove("closing");
+    behind.forEach((x) => (x.inert = true));
     document.body.style.overflow = "hidden"; sheetReturn = onClose;
-    setTimeout(() => (sheetBody.querySelector("h2") || sheetBody).focus?.(), 50);
+    setSheet(html);
   }
   function closeSheet(silent) {
-    if (sheet.hidden) return;
-    const done = () => { sheet.hidden = true; document.body.style.overflow = ""; };
-    if (reduce) done(); else { sheet.classList.add("closing"); setTimeout(done, 240); }
+    if (sheet.hidden || sheet.classList.contains("closing")) return;
+    dirty = false; stay();
+    behind.forEach((x) => (x.inert = false));
+    document.body.style.overflow = "";
+    const done = () => { sheet.hidden = true; sheet.classList.remove("closing"); };
+    if (reduce) done(); else { sheet.classList.add("closing"); closeT = setTimeout(done, 240); }
+    if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     const cb = sheetReturn; sheetReturn = null; if (!silent && cb) cb();
   }
-  sheet.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheet(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+  function stay() { const a = $(".leave-ask"); if (a) a.remove(); }
+  /* ออกได้เลยถ้าไม่มีอะไรค้าง ถ้ากรอกค้างไว้ให้ถามก่อน */
+  function leave(go) {
+    if (!dirty) return go();
+    if ($(".leave-ask")) return;
+    const d = document.createElement("div"); d.className = "leave-ask"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-label", "ยังไม่ได้ส่ง");
+    d.innerHTML = `<p>ยังไม่ได้ส่ง ถ้าออกตอนนี้ข้อมูลที่กรอกไว้จะหาย</p><div class="hero-cta"><button type="button" class="btn primary">กรอกต่อ</button><button type="button" class="btn">ออกเลย</button></div>`;
+    $(".sheet").append(d);
+    const [keep, out] = d.querySelectorAll("button");
+    keep.onclick = stay; out.onclick = () => { dirty = false; stay(); go(); };
+    keep.focus();
+  }
+  sheet.addEventListener("input", (e) => { if (e.target.closest("form")) dirty = true; });
+  sheet.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) leave(() => closeSheet()); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) { if ($(".leave-ask")) stay(); else leave(() => closeSheet()); } });
+  window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   function eventSheet(f) {
     const F = MF.FAMILIES[f], evs = eventsOf(f), p = phase(), oneDay = famDates(f).length === 1;
@@ -262,17 +297,17 @@
       let action = "";
       if (p === "open") action = e.open ? `<button class="btn primary" data-reg="${e.id}">สมัคร</button>` : `<span class="tag">ปิดรับ</span>`;
       else if (atLeast("listed")) action = `<button class="btn" data-list="${e.id}">รายชื่อ</button>`;
-      return `<div class="lv-row"><div><h4>${e.level}</h4>
+      return `<div class="lv-row"><div><h4>${esc(e.level)}</h4>
         ${oneDay ? "" : `<p><b>${D(e.date, { long: true, weekday: true })}</b></p>`}
         <p>${e.start}–${e.end}${"\u00a0"}น. ${esc(e.room)}</p>
         <p class="muted">ครูผู้ดูแล ${esc(MF.teacherNames(e))}</p>
-        <p class="muted">${p === "soon" ? "ยังไม่เปิดรับสมัคร" : `สมัครแล้ว ${n} ทีม`}</p></div>${action}</div>`;
+        <p class="muted">${p === "soon" ? "ยังไม่เปิดรับสมัคร" : `สมัครแล้ว ${n} ${unit(e)}`}</p></div>${action}</div>`;
     }).join("");
     openSheet(`<div class="${color(f)}">
-      <div class="ev-head"><span class="ev-badge">${MF.glyph(f, 44)}</span><div><h2 id="sheet-title" tabindex="-1">${F.name} ${kindTag(evs[0])}</h2>
+      <div class="ev-head"><span class="ev-badge">${MF.glyph(f, 44)}</span><div><h2 id="sheet-title" tabindex="-1">${esc(F.name)} ${kindTag(evs[0])}</h2>
       <p>${oneDay ? `${D(evs[0].date, { long: true, weekday: true })} ${evs[0].start}${"\u00a0"}น.` : `ม.ต้นและม.ปลายแข่งคนละวัน ดูวันของแต่ละรุ่นด้านล่าง`}</p></div></div>
       <p class="pair-note">${evs[0].teamSize > 1 ? "แข่งเป็นทีม 2 คน ยังไม่มีคู่ก็สมัครคนเดียวก่อนได้ แล้วเพิ่มชื่อคู่ทีหลัง" : "แข่งเดี่ยว สมัครคนละ 1 ใบ"}</p>
-      <p class="blurb">${F.blurb}</p>
+      <p class="blurb">${esc(F.blurb)}</p>
       <div class="lv-list">${rows}</div></div>`, () => { if (location.hash.startsWith("#/event/")) location.hash = "#/events"; });
     sheetBody.querySelectorAll("[data-reg]").forEach((b) => b.onclick = () => regForm(b.dataset.reg));
     sheetBody.querySelectorAll("[data-list]").forEach((b) => b.onclick = () => listSheet(b.dataset.list));
@@ -280,18 +315,18 @@
 
   function listSheet(id) {
     const ev = MF.eventById(id), regs = MF.regsFor(id).slice().sort((a, b) => a.code.localeCompare(b.code));
-    sheetBody.innerHTML = `<div class="${color(ev.family)}">
-      <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2 tabindex="-1">${MF.eventTitle(ev)}</h2>
+    setSheet(`<div class="${color(ev.family)}">
+      <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2>${evT(ev)}</h2>
       <p>${D(ev.date, { long: true })} ${ev.start}–${ev.end}${"\u00a0"}น. ${esc(ev.room)}</p></div></div>
-      <div class="field" style="margin-top:14px"><span>ค้นหาชื่อ</span><input class="input" id="q" placeholder="พิมพ์ชื่อหรือเลขประจำตัว"></div>
+      <label class="field" style="margin-top:14px"><span>ค้นหาชื่อ</span><input class="input" id="q" type="search" autocomplete="off" placeholder="พิมพ์ชื่อหรือนามสกุล"></label>
       <ol id="names" style="padding-left:1.6em;margin:14px 0 0"></ol>
-      <button class="btn" style="margin-top:16px" data-back="${ev.family}">กลับ</button></div>`;
+      <button class="btn" style="margin-top:16px" data-back="${ev.family}">กลับ</button></div>`);
     const draw = (q = "") => {
-      $("#names").innerHTML = regs.filter((r) => r.members.some((m) => (m.first + m.last + m.sid).includes(q)))
+      $("#names").innerHTML = regs.filter((r) => r.members.some((m) => (m.first + " " + m.last).includes(q)))
         .map((r) => `<li style="padding:6px 0;border-bottom:1px solid var(--line)">${r.members.map((m) => `${esc(MF.fullName(m))} <small style="color:var(--ink-2)">ม.${m.grade}/${m.room}</small>`).join("<br>")}</li>`).join("")
         || `<p class="empty">ไม่พบชื่อนี้ในรายการ</p>`;
     };
-    draw(); $("#q").oninput = (e) => draw(e.target.value.trim());
+    draw(); $("#q").oninput = (e) => draw(e.target.value.trim().replace(/\s+/g, " "));
     sheetBody.querySelector("[data-back]").onclick = () => eventSheet(ev.family);
   }
 
@@ -313,12 +348,32 @@
   }
   const readMember = (fd, i) => ({ sid: String(fd.get("sid" + i) || "").trim(), prefix: fd.get("prefix" + i), first: String(fd.get("first" + i) || "").trim(),
     last: String(fd.get("last" + i) || "").trim(), grade: Number(fd.get("grade" + i)), room: Number(fd.get("room" + i)), no: Number(fd.get("no" + i)) });
-  const incomplete = (m) => !m.sid || !m.first || !m.last || !m.room || !m.no;
+  /* ตรวจทีละช่อง ขีดแดงช่องที่ผิดพร้อมบอกเหตุผล แล้วพาไปช่องแรก คืนข้อความสรุป หรือ "" ถ้าครบ */
+  const CHECK = [["sid", "เลขประจำตัว", (v) => (!v ? "กรอกช่องนี้" : /^\d{5}$/.test(v) ? "" : "ต้องเป็นตัวเลข 5 หลัก")],
+    ["first", "ชื่อ", (v) => (v ? "" : "กรอกช่องนี้")], ["last", "นามสกุล", (v) => (v ? "" : "กรอกช่องนี้")],
+    ["room", "ห้อง", (v) => (v ? "" : "เลือกห้อง")], ["no", "เลขที่", (v) => (!v ? "กรอกช่องนี้" : /^\d{1,2}$/.test(v) && Number(v) ? "" : "เป็นตัวเลข")]];
+  function checkFields(form, i) {
+    const bad = [];
+    CHECK.forEach(([k, label, f]) => {
+      const el = form.elements[k + i], box = el.closest(".field"), why = f(el.value.trim());
+      box.classList.toggle("bad", !!why); el.setAttribute("aria-invalid", !!why);
+      box.querySelector(".fe")?.remove();
+      if (why) { box.insertAdjacentHTML("beforeend", `<small class="fe">${why}</small>`); bad.push([el, label]); }
+    });
+    if (!bad.length) return "";
+    bad[0][0].focus({ preventScroll: true }); bad[0][0].scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    return `ยังไม่เรียบร้อย ${bad.length} ช่อง: ${bad.map((b) => b[1]).join(", ")}`;
+  }
+  sheet.addEventListener("input", (e) => { const b = e.target.closest(".field.bad"); if (b) { b.classList.remove("bad"); b.querySelector(".fe")?.remove(); e.target.removeAttribute("aria-invalid"); } });
+  function formErr(msg, jump = true) {
+    const box = $("#ferr"); box.innerHTML = msg ? `<p class="err shake" role="alert">${esc(msg)}${/สมัครรายการนี้ไว้แล้ว$/.test(msg) ? " ดูได้ที่เมนู “ใบสมัคร” ถ้าไม่ได้สมัครเอง ให้แจ้งครูผู้ดูแลรายการ" : ""}</p>` : "";
+    if (msg && jump) box.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  }
 
   function regForm(id) {
     const ev = MF.eventById(id), team = ev.teamSize > 1;
-    sheetBody.innerHTML = `<div class="${color(ev.family)}">
-      <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2 tabindex="-1">สมัคร${MF.eventTitle(ev)}</h2>
+    setSheet(`<div class="${color(ev.family)}">
+      <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2>สมัคร${evT(ev)}</h2>
       <p>${D(ev.date, { long: true, weekday: true })} ${ev.start}–${ev.end}${"\u00a0"}น.</p></div></div>
       <form class="form" id="rf" novalidate>
         <p class="req-note">${REQ} ต้องกรอก</p>
@@ -333,17 +388,21 @@
           <div class="hero-cta"><button class="btn primary" type="button" id="soloYes">ใช่ สมัครคนเดียวก่อน</button><button class="btn" type="button" id="soloNo">กลับไปใส่ชื่อคู่</button></div></div>
         <button class="btn primary" type="submit" id="rfGo">ยืนยันการสมัคร</button>
         <button class="btn ghost" type="button" data-back>ย้อนกลับ</button>
-      </form></div>`;
-    sheetBody.querySelector("[data-back]").onclick = () => eventSheet(ev.family);
-    const last = getMe()[0];
+      </form></div>`);
+    sheetBody.querySelector("[data-back]").onclick = () => leave(() => eventSheet(ev.family));
+    const last = mySid();
     if (last) { const pre = MF.findBySid(last)[0]?.members.find((m) => m.sid === last);
-      if (pre && ev.grades.includes(pre.grade)) for (const k of ["sid", "prefix", "first", "last", "room", "no", "grade"]) { const el = sheetBody.querySelector(`[name="${k}0"]`); if (el && el.type !== "hidden") el.value = pre[k]; } }
+      if (pre && ev.grades.includes(pre.grade)) for (const k of ["sid", "prefix", "first", "last", "room", "no", "grade"]) { const el = sheetBody.querySelector(`[name="${k}0"]`); if (el && el.type !== "hidden") el.value = pre[k] ?? ""; }
+      if (pre && ev.grades.includes(pre.grade)) {
+        $("#rf .req-note").insertAdjacentHTML("afterend", `<div class="prefilled"><span>เติมข้อมูลของ ${esc(pre.first)} ให้แล้ว</span><button type="button" class="btn">ไม่ใช่ฉัน</button></div>`);
+        $(".prefilled .btn").onclick = () => { for (const k of ["sid", "first", "last", "room", "no"]) sheetBody.querySelector(`[name="${k}0"]`).value = ""; $(".prefilled").remove(); sheetBody.querySelector('[name="sid0"]').focus(); };
+      } }
     const send = async (members) => {
       const btns = sheetBody.querySelectorAll("#rfGo, #soloYes"); btns.forEach((b) => (b.disabled = true));
       const res = await MF.register(id, members, "");
       btns.forEach((b) => (b.disabled = false));
-      if (res.error) return showErr(res.error);
-      members.forEach((m) => addMe(m.sid));
+      if (res.error) { ask.hidden = true; $("#rfGo").hidden = false; return formErr(res.error); }
+      dirty = false; addMe(members[0].sid);
       successSheet(res.reg);
     };
     const ask = $("#solo");
@@ -359,16 +418,13 @@
     $("#rf").onsubmit = (e) => {
       e.preventDefault();
       const fd = new FormData(e.target), m0 = readMember(fd, 0), m1 = team && withMate ? readMember(fd, 1) : null;
-      if (incomplete(m0)) return showErr(team ? "กรอกข้อมูลคนที่ 1 ให้ครบทุกช่องที่มี *" : "กรอกข้อมูลให้ครบทุกช่องที่มี *");
-      if (m1 && incomplete(m1)) return showErr("กรอกข้อมูลคนที่ 2 ให้ครบ หรือกด “ไม่ใส่คู่ สมัครคนเดียว”");
-      $("#ferr").innerHTML = "";
+      const w1 = m1 ? checkFields(e.target, 1) : "", w0 = checkFields(e.target, 0); /* คนที่ 1 ตรวจทีหลังเพื่อให้พาไปช่องแรกสุด */
+      if (w0) return formErr(team ? "คนที่ 1 " + w0 : w0, false);
+      if (w1) return formErr("คนที่ 2 " + w1, false);
+      formErr("");
       if (team && !withMate) { ask.hidden = false; $("#rfGo").hidden = true; $("#soloYes").onclick = () => send([m0]); $("#soloYes").focus(); return; }
       send(m1 ? [m0, m1] : [m0]);
     };
-    function showErr(msg) {
-      const box = $("#ferr"); box.innerHTML = `<p class="err" role="alert">${esc(msg)}</p>`;
-      box.firstChild.classList.add("shake");
-    }
   }
 
   /* เพิ่มชื่อคู่ทีหลัง จากหน้าใบสมัคร */
@@ -376,18 +432,19 @@
     const reg = S().regs.find((r) => r.id === regId), ev = MF.eventById(reg.eventId);
     openSheet(`<div class="${color(ev.family)}">
       <div class="ev-head"><span class="ev-badge">${MF.glyph(ev.family, 44)}</span><div><h2 id="sheet-title" tabindex="-1">เพิ่มชื่อคู่</h2>
-      <p>${MF.eventTitle(ev)} รหัส ${esc(reg.code)} ของ ${esc(reg.members[0].first)}</p></div></div>
+      <p>${evT(ev)} รหัส ${esc(reg.code)} ของ ${esc(reg.members[0].first)}</p></div></div>
       <form class="form" id="mf" novalidate><p class="req-note">${REQ} ต้องกรอก</p>${memberFields(1, ev, { title: "คู่ของคุณ" })}
         <div id="ferr"></div><button class="btn primary" type="submit">บันทึกชื่อคู่</button></form></div>`);
     $("#mf").onsubmit = async (e) => {
       e.preventDefault();
       const m = readMember(new FormData(e.target), 1);
-      if (incomplete(m)) { $("#ferr").innerHTML = `<p class="err shake" role="alert">กรอกให้ครบทุกช่องที่มี *</p>`; return; }
+      const w = checkFields(e.target, 1);
+      if (w) return formErr(w, false);
       const go = $("#mf button[type=submit]"); go.disabled = true;
       const res = await MF.addMember(regId, m);
       go.disabled = false;
-      if (res.error) { $("#ferr").innerHTML = `<p class="err shake" role="alert">${esc(res.error)}</p>`; return; }
-      addMe(m.sid); closeSheet(true); me(); toast("เพิ่มชื่อคู่แล้ว");
+      if (res.error) return formErr(res.error);
+      dirty = false; closeSheet(true); me(); toast("เพิ่มชื่อคู่แล้ว");
     };
   }
 
@@ -401,7 +458,7 @@
     }
     const st = reg.status === "checked" ? "รายงานตัวแล้ว" : reg.status === "absent" ? "ขาดแข่ง" : atLeast("listed") ? "มีสิทธิ์แข่ง" : "สมัครแล้ว";
     return `<article class="pass ${color(ev.family)} ${isNew ? "new" : ""}">
-      <div class="top"><div><h3>${MF.eventTitle(ev)}</h3><small>${reg.members.map((m) => esc(m.first)).join(" และ ")}${ev.teamSize > 1 && reg.members.length < ev.teamSize ? " (ยังไม่มีคู่)" : ""}</small></div>${MF.glyph(ev.family, 44)}</div>
+      <div class="top"><div><h3>${evT(ev)}</h3><small>${reg.members.map((m) => esc(m.first)).join(" และ ")}${ev.teamSize > 1 && reg.members.length < ev.teamSize ? " (ยังไม่มีคู่)" : ""}</small></div>${MF.glyph(ev.family, 44)}</div>
       <dl><dt>รหัสสมัคร</dt><dd class="code num">${reg.code}</dd>
         <dt>วันแข่ง</dt><dd>${D(ev.date, { long: true, weekday: true })}</dd>
         <dt>เวลา</dt><dd>${ev.start}–${ev.end} น. รายงานตัว 15 นาทีก่อนแข่ง</dd>
@@ -414,10 +471,10 @@
 
   function successSheet(reg) {
     sheetReturn = null; // ปุ่มในหน้านี้พาไปหน้าอื่นเอง
-    sheetBody.innerHTML = `<h2 tabindex="-1" style="font-size:26px;padding-top:12px">สมัครเรียบร้อย</h2>
+    setSheet(`<h2 style="font-size:26px;padding-top:12px">สมัครเรียบร้อย</h2>
       <p style="color:var(--ink-2);margin-top:6px">แคปหน้าจอนี้เก็บไว้ หรือดูอีกครั้งได้ที่เมนู "ใบสมัคร" ด้วยเลขประจำตัวนักเรียน</p>
       ${passHTML(reg, true)}
-      <div class="hero-cta"><a class="btn primary" href="#/me" data-close>ดูใบสมัครของฉัน</a><a class="btn" href="#/events" data-close>สมัครรายการอื่น</a></div>`;
+      <div class="hero-cta"><a class="btn primary" href="#/me" data-close>ดูใบสมัครของฉัน</a><a class="btn" href="#/events" data-close>สมัครรายการอื่น</a></div>`);
     if (!reduce && navigator.vibrate) navigator.vibrate(30);
   }
 
@@ -435,12 +492,12 @@
         <ul class="ag-list">${evs.map((e) => `<li><button class="ag-item ${color(e.family)} ${mine.has(e.id) ? "mine" : ""}" data-fam="${e.family}">
           <span class="ag-time num">${e.start}<small>${e.end}</small></span>
           <span class="ag-ic">${MF.glyph(e.family, 26)}</span>
-          <span class="ag-tx"><b>${MF.eventTitle(e)}</b><small>${esc(e.room)}</small></span>
+          <span class="ag-tx"><b>${evT(e)}</b><small>${esc(e.room)}</small></span>
           ${mine.has(e.id) ? `<span class="ag-me">สมัครแล้ว</span>` : ""}</button></li>`).join("")}</ul></div>`;
     }).join("");
   }
   function schedule() {
-    const mine = new Set(getMe().flatMap((sid) => MF.findBySid(sid).map((r) => r.eventId)));
+    const mine = myEvents();
     view.innerHTML = `
       <div class="page-h"><h1>กำหนดการ</h1><p>ช่วงงานทั้งหมด และวันแข่งของแต่ละรุ่น</p></div>
       ${milestones()}
@@ -466,7 +523,7 @@
         const rk = MF.ranking(e.id), by = (n) => rk.filter((x) => x.rank === n);
         const who = (n) => by(n).map((x) => `${x.reg.members.map((m) => esc(m.first + " " + m.last)).join(", ")}<small>ม.${x.reg.members[0].grade}/${x.reg.members[0].room}</small>`).join("") || "–";
         const rest = rk.filter((x) => x.rank > 3 && x.rank <= 6);
-        return `<article class="res ${color(e.family)}"><div class="res-h">${MF.glyph(e.family, 30)}<h3>${MF.eventTitle(e)}</h3></div>
+        return `<article class="res ${color(e.family)}"><div class="res-h">${MF.glyph(e.family, 30)}<h3>${evT(e)}</h3></div>
           <div class="podium"><div class="pod p2"><div class="who">${who(2)}</div><div class="block">2</div></div>
           <div class="pod p1"><div class="who">${who(1)}</div><div class="block">1</div></div>
           <div class="pod p3"><div class="who">${who(3)}</div><div class="block">3</div></div></div>
@@ -479,21 +536,26 @@
   }
 
   /* ================= SURVEY ================= */
-  /* คำถามมาจากหลังบ้าน (S().survey) ช่วงก่อนเปิดแสดงตัวอย่างคำถามให้ดูก่อน */
+  /* คำถามมาจากหลังบ้าน (S().survey) ช่วงก่อนเปิดแสดงรายการคำถามให้ดูก่อน */
   const SV = () => S().survey;
-  function surveyQuestions(disabled) {
-    const c = SV(), dis = disabled ? " disabled" : "";
-    return `<div class="q"><h3>คุณมางานในฐานะ</h3><div class="filter" style="margin:10px 0 0">${c.roles.map((r, i) => `<button type="button" class="chip" data-role="${esc(r)}" aria-pressed="${!i}"${dis}>${esc(r)}</button>`).join("")}</div></div>
-      ${c.questions.map((q) => `<div class="q"><h3>${esc(q.text)}</h3><div class="scale" data-k="${esc(q.id)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-v="${n}" aria-pressed="false" aria-label="${n} คะแนน"${dis}>${n}</button>`).join("")}</div>
+  function surveyQuestions() {
+    const c = SV();
+    return `<div class="q"><h3>คุณมางานในฐานะ</h3><div class="filter" style="margin:10px 0 0">${c.roles.map((r, i) => `<button type="button" class="chip" data-role="${esc(r)}" aria-pressed="${!i}">${esc(r)}</button>`).join("")}</div></div>
+      ${c.questions.map((q) => `<div class="q"><h3>${esc(q.text)}</h3><div class="scale" data-k="${esc(q.id)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-v="${n}" aria-pressed="false" aria-label="${n} คะแนน">${n}</button>`).join("")}</div>
         <div class="scale-ends"><span>ต้องปรับปรุง</span><span>ดีมาก</span></div></div>`).join("")}
-      ${c.askFavorite ? `<div class="q"><h3>ชอบรายการไหนที่สุด</h3><div class="favs">${families().map((f) => `<button type="button" class="${color(f)}" data-fav="${f}" aria-pressed="false"${dis}>${MF.glyph(f, 30)}${MF.FAMILIES[f].name}</button>`).join("")}</div></div>` : ""}
-      ${c.commentLabel ? `<div class="q"><label class="field"><span>${esc(c.commentLabel)}</span><textarea class="textarea" name="comment" maxlength="300"${dis}></textarea></label></div>` : ""}`;
+      ${c.askFavorite ? `<div class="q"><h3>ชอบรายการไหนที่สุด</h3><div class="favs">${families().map((f) => `<button type="button" class="${color(f)}" data-fav="${f}" aria-pressed="false">${MF.glyph(f, 30)}${esc(MF.FAMILIES[f].name)}</button>`).join("")}</div></div>` : ""}
+      ${c.commentLabel ? `<div class="q"><label class="field"><span>${esc(c.commentLabel)}</span><textarea class="textarea" name="comment" maxlength="300"></textarea></label></div>` : ""}`;
   }
   function survey() {
     const st = S().settings;
-    if (!atLeast("results")) {
-      view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>เปิดให้ตอบ ${D(st.surveyOpen || st.resultDate, { long: true })} – ${D(st.surveyClose, { long: true })} ด้านล่างคือคำถามที่จะถาม</p></div>
-        <div class="sv-preview" aria-label="ตัวอย่างคำถาม">${surveyQuestions(true)}</div>${footHTML()}`;
+    if (MF.surveyState() === "before") {
+      view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>ยังไม่เปิดให้ตอบ เปิดวันที่ ${D(st.surveyOpen || st.resultDate, { long: true })} – ${D(st.surveyClose, { long: true })}</p></div>
+        <section class="sec"><div class="sec-h"><h2>คำถามที่จะถาม</h2></div><ol class="sv-preview">${SV().questions.map((q) => `<li>${esc(q.text)}</li>`).join("")}</ol></section>${footHTML()}`;
+      return;
+    }
+    if (MF.surveyState() === "closed") {
+      view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>ปิดรับแล้วเมื่อ ${D(st.surveyClose, { long: true })} ขอบคุณทุกคนที่ตอบ</p></div>
+        <div class="hero-cta"><a class="btn primary" href="#/results">ดูผลการแข่ง</a></div>${footHTML()}`;
       return;
     }
     if (localStorage.getItem("mathfest2:surveyed:" + st.year)) {
@@ -503,7 +565,7 @@
     }
     const ans = { ratings: {}, favorite: null }, QS = SV().questions;
     view.innerHTML = `<div class="page-h"><h1>แบบประเมิน</h1><p>${esc(SV().intro)}</p></div>
-      <form id="sv">${surveyQuestions(false)}
+      <form id="sv">${surveyQuestions()}
         <div id="serr" style="margin-top:14px"></div>
         <button class="btn primary" style="margin-top:16px;width:100%">ส่งแบบประเมิน</button>
       </form>${footHTML()}`;
@@ -529,19 +591,31 @@
 
   /* ================= ME ================= */
   function me() {
-    const sid = getMe()[0] || "";
+    const sid = mySid();
     view.innerHTML = `<div class="page-h"><h1>ใบสมัครของฉัน</h1><p>ใส่เลขประจำตัวนักเรียน เพื่อดูรายการที่สมัคร วันเวลา สถานที่ และผลการแข่ง</p></div>
       <form class="lookup" id="lk"><input class="input num" name="sid" inputmode="numeric" maxlength="5" placeholder="เลขประจำตัว 5 หลัก" value="${esc(sid)}" aria-label="เลขประจำตัวนักเรียน"><button class="btn primary">ค้นหา</button></form>
-      <div id="mine"></div>${footHTML()}`;
+      <div id="mine" aria-live="polite"></div>${footHTML()}`;
+    const box = $("#mine");
     const draw = async (s) => {
-      const regs = s ? await MF.lookupSid(s) : [];
-      $("#mine").innerHTML = !s ? "" : regs.length
-        ? `<p style="margin-top:18px;font-weight:600">${esc(MF.fullName(regs[0].members.find((m) => m.sid === s)))} สมัคร ${regs.length} รายการ</p>${regs.map((r) => passHTML(r)).join("")}`
+      if (!s) { box.innerHTML = ""; return; }
+      if (!/^\d{5}$/.test(s)) { box.innerHTML = `<p class="err" style="margin-top:16px">เลขประจำตัวต้องเป็นตัวเลข 5 หลัก</p>`; return; }
+      const { regs, error } = await MF.lookupSid(s);
+      if (error) { box.innerHTML = `<p class="err" role="alert" style="margin-top:16px">${esc(error)}</p>`; return; }
+      if (regs.length) addMe(s);
+      box.innerHTML = regs.length
+        ? `<p style="margin-top:18px;font-weight:600">${esc(MF.fullName(regs[0].members.find((m) => m.sid === s)))} สมัคร ${regs.length} รายการ</p>${regs.map((r) => passHTML(r)).join("")}
+          <button type="button" class="btn ghost forget" data-forget>ไม่ใช่ฉัน ล้างออกจากเครื่องนี้</button>`
         : `<div class="empty">ยังไม่พบการสมัครของเลข ${esc(s)}${phase() === "open" ? `<br><a class="btn primary" href="#/events">เลือกรายการแข่ง</a>` : ""}</div>`;
     };
     draw(sid);
-    $("#mine").addEventListener("click", (e) => { const b = e.target.closest("[data-mate]"); if (b) mateForm(b.dataset.mate); });
-    $("#lk").onsubmit = async (e) => { e.preventDefault(); const s = new FormData(e.target).get("sid").trim(); if ((await MF.lookupSid(s)).length) addMe(s); draw(s); };
+    box.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-mate]"); if (b) mateForm(b.dataset.mate);
+      if (e.target.closest("[data-forget]")) {
+        try { localStorage.removeItem(ME_KEY); } catch (_) {}
+        await MF.forgetDevice(); me(); toast("ล้างแล้ว ใบสมัครยังอยู่ในระบบ");
+      }
+    });
+    $("#lk").onsubmit = (e) => { e.preventDefault(); draw(new FormData(e.target).get("sid").trim()); };
   }
 
   /* ================= FOOTER ================= */
@@ -578,12 +652,21 @@
     const t = e.target.closest("[data-fam]");
     if (t) location.hash = "#/event/" + t.dataset.fam;
   });
-  window.addEventListener("hashchange", route);
+  /* กดย้อนกลับของเครื่องระหว่างกรอกฟอร์ม: กลับมาที่เดิมก่อนแล้วถาม */
+  let here = location.hash;
+  window.addEventListener("hashchange", () => {
+    if (dirty && location.hash !== here) {
+      const to = location.hash; history.pushState(null, "", here || "#/");
+      leave(() => { if (to === here) return; location.hash = to; }); return;
+    }
+    here = location.hash; route();
+  });
   // ข้อมูลเปลี่ยนจากแท็บหลังบ้าน: วาดหน้าใหม่ (ยกเว้นตอนกำลังกรอกฟอร์มใน sheet)
   MF.subscribe(() => { if (sheet.hidden) { const y = scrollY; (routes[location.hash.replace(/^#\/?/, "").split("/")[0]] || home)(); scrollTo(0, y); } });
   MF.ready.then(() => {
     if (MF.auth === "error") {
-      view.innerHTML = `<div class="empty" style="margin-top:40px">โหลดข้อมูลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่<br><button class="btn primary" onclick="location.reload()">ลองใหม่</button></div>`;
+      view.innerHTML = `<div class="empty" style="margin-top:40px">โหลดข้อมูลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่<br><button class="btn primary" id="again">ลองใหม่</button></div>`;
+      $("#again").onclick = () => location.reload();
       return;
     }
     document.title = MF.title();

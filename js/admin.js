@@ -10,7 +10,7 @@
   const S = () => MF.state;
 
   /* ---------- สถานะหน้าจอ (ไม่เก็บถาวร) ---------- */
-  const ui = { regEvent: "", regLevel: "", regStatus: "", regQ: "", regLimit: 100, regView: "event", svTab: "q", svDraft: null, rosterEvent: "", rosterMode: "list", resEvent: "" };
+  const ui = { regEvent: "", regLevel: "", regStatus: "", regQ: "", regLimit: 100, regView: "event", regOpen: new Map(), svTab: "q", svDraft: null, rosterEvent: "", rosterMode: "list", resEvent: "" };
 
   /* ---------- ผู้ใช้ ---------- */
   /* โหมดของจริง: ครูคือบัญชีที่ล็อกอินเว็บกลุ่มสาระอยู่  โหมดตัวอย่าง: เลือกชื่อแล้วใส่ PIN */
@@ -21,7 +21,7 @@
   /* ---------- ตัวช่วย ---------- */
   const byCode = (a, b) => a.code.localeCompare(b.code);
   const names = (r) => r.members.map((m) => esc(MF.fullName(m))).join("<br>");
-  const namesPlain = (r) => r.members.map((m) => MF.fullName(m)).join(" และ");
+  const namesPlain = (r) => r.members.map((m) => MF.fullName(m)).join(" และ ");
   const evTime = (e) => `${e.start}–${e.end}`;
   const evDate = (e) => MF.thaiDate(e.date + "T00:00:00+07:00", { long: true, year: true, weekday: true });
   const dtShort = (iso) => new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -76,7 +76,23 @@
 
   /* ---------- บันทึกข้อมูล ---------- */
   let muted = false, pendingRender = false;
-  function commit() { muted = true; try { MF.save(); } finally { muted = false; } }
+  /* คืน Promise<true> เมื่อบันทึกถึงฐานข้อมูลแล้ว ใส่ข้อความถ้าต้องการบอกว่าสำเร็จ (บอกหลังบันทึกจริงเท่านั้น) */
+  function commit(okMsg) {
+    muted = true;
+    let p; try { p = MF.save(); } finally { muted = false; }
+    if (okMsg) p.then((ok) => { if (ok) toast(okMsg); });
+    return p;
+  }
+  /* แถบเตือนเมื่อยังมีงานที่ส่งไม่ถึงฐานข้อมูล */
+  function drawSaveBar() {
+    let b = $("#saveBar"); const s = MF.saving;
+    if (s === "ok") { if (b) { b.remove(); savedAt = clock(); toast("บันทึกงานที่ค้างครบแล้ว"); } updateSaveNote(); return; }
+    if (!b) { b = document.createElement("div"); b.id = "saveBar"; b.setAttribute("role", "alert"); document.body.prepend(b); }
+    b.innerHTML = s === "login"
+      ? `<span><b>ยังไม่ได้บันทึก</b> หมดเวลาเข้าสู่ระบบ เข้าสู่ระบบใหม่ในแท็บอื่น แล้วกลับมาที่หน้านี้</span><a class="btn sm" href="${DEPT_SITE}" target="_blank" rel="noopener">เข้าสู่ระบบ</a>`
+      : `<span><b>ยังไม่ได้บันทึก</b> อินเทอร์เน็ตหลุด อย่าเพิ่งปิดหน้านี้ ระบบจะบันทึกให้เองเมื่อเน็ตกลับมา</span><button type="button" class="btn sm" data-act="retrySave">ลองเลย</button>`;
+    updateSaveNote();
+  }
 
   /* ---------- CSV ---------- */
   function csvText(rows) {
@@ -126,7 +142,7 @@
      โครงหน้า
      ===================================================================== */
   const ROUTES = [
-    { id: "overview", label: "ภาพรวม", render: vOverview },
+    { id: "overview", label: "ภาพรวม", render: vOverview, after: afterOverview },
     { id: "events", label: "รายการแข่ง", render: vEvents },
     { id: "regs", label: "ผู้สมัคร", render: vRegs, after: drawRegList },
     { id: "rosters", label: "ใบรายชื่อ", render: vRosters },
@@ -216,7 +232,7 @@
       ${studentLinkCard()}
       <div class="two">
         <section class="card"><h2>รายการที่ต้องทำ</h2>
-          ${todoItems.length ? `<ul class="todo">${todoItems.map((t) => `<li><span class="dot ${t.lvl}"></span><span class="tx">${t.text}</span><a class="btn sm" href="${t.href}">${esc(t.go)}</a></li>`).join("")}</ul>`
+          ${todoItems.length ? `<ul class="todo">${todoItems.map((t) => `<li><span class="dot ${t.lvl}"></span><span class="tx">${t.text}</span>${t.act ? `<button type="button" class="btn sm" data-act="${t.act}" data-ev="${esc(t.ev)}">${esc(t.go)}</button>` : `<a class="btn sm" href="${t.href}">${esc(t.go)}</a>`}</li>`).join("")}</ul>`
             : '<p class="muted">ตอนนี้ไม่มีอะไรค้าง</p>'}</section>
         <section class="card"><h2>ช่วงแข่งขัน</h2>
           <p>${MF.dateRange(MF.compStart(), MF.compEnd(), { long: true })}</p>
@@ -225,6 +241,11 @@
       <section><h2 class="sec-h">แต่ละรายการแข่ง</h2>
         <div class="evcards">${evs.map(evCard).join("") || '<div class="empty">คุณยังไม่ได้รับมอบหมายรายการแข่ง</div>'}</div></section>
     </div>`;
+  }
+  /* บนมือถือแถบสถานะเลื่อนข้างได้ เลื่อนให้เห็นช่วงปัจจุบัน */
+  function afterOverview() {
+    const ol = $(".steps"), cur = ol && $(".step.cur", ol);
+    if (cur) ol.scrollLeft = cur.parentElement.offsetLeft - ol.offsetLeft - (ol.clientWidth - cur.offsetWidth) / 2;
   }
   /* ---------- ลิงก์หน้าสมัครของนักเรียน ---------- */
   const studentUrl = () => new URL("./", location.href).href;
@@ -269,18 +290,24 @@
       <div class="cnt"><span><b class="num">${rs.length}</b> ${ev.teamSize > 1 ? "ทีม" : "คน"}</span>${!ev.open ? '<span class="tag warn">ปิดรับ</span>' : ""}</div>
       <div class="meta"><span>${MF.thaiDate(ev.date, { year: false })} เวลา ${evTime(ev)}</span><span>${esc(ev.room)}</span><span>${esc(MF.teacherNames(ev))}</span></div></article>`;
   }
+  const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+  /* งานค้างของวันนี้และวันที่ผ่านมาแล้วเท่านั้น วันแข่งที่ยังไม่ถึงไม่ต้องขึ้น */
   function todos() {
-    const t = [], phase = MF.phaseIndex(), evs = visibleEvents();
-    const liveIdx = MF.PHASES.findIndex((p) => p.id === "live");
+    const t = [], phase = MF.phaseIndex(), evs = visibleEvents().slice().sort((a, b) => MF.evStart(b) - MF.evStart(a)), now = today();
+    const liveIdx = MF.phaseIndex("live"), st = S().settings;
+    if (isAdmin()) {
+      if (st.phaseMode !== "auto" && MF.autoPhase() !== st.phase)
+        t.push({ lvl: "mid", text: `ตามกำหนดการ ตอนนี้ควรเป็นช่วง <b>${esc(phaseLabel(MF.autoPhase()))}</b> แต่สถานะงานยังเป็น “${esc(phaseLabel(st.phase))}”`, href: "#/settings", go: "ดูกำหนดการ" });
+      const none = S().events.filter((e) => MF.teacherNames(e) === "ยังไม่กำหนด").length;
+      if (none) t.push({ lvl: "hi", text: `<b>${none} รุ่น</b> ยังไม่มีครูผู้ดูแล ครูจะเช็คชื่อและกรอกคะแนนไม่ได้`, href: "#/events", go: "ใส่ชื่อครู" });
+    }
     evs.forEach((ev) => {
-      const res = S().results[ev.id], scored = res ? Object.keys(res.scores || {}).length : 0;
-      const nm = `<b>${esc(MF.eventTitle(ev))}</b>`;
-      if (phase === liveIdx) {
+      const res = S().results[ev.id], scored = res ? Object.keys(res.scores || {}).length : 0, n = MF.regsFor(ev.id).length;
+      const nm = `<b>${esc(MF.eventTitle(ev))}</b>`, unit = ev.teamSize > 1 ? "ทีม" : "คน";
+      if (phase >= liveIdx && n && ev.date <= now && !(res && res.published)) {
         const left = MF.regsFor(ev.id).filter((r) => r.status === "registered").length;
-        if (left) t.push({ lvl: "mid", text: `${nm} ยังไม่ได้เช็คชื่อ ${left} ใบสมัคร`, href: "#/regs", go: "ไปเช็คชื่อ" });
-      }
-      if (phase >= liveIdx && !(res && res.published)) {
-        t.push({ lvl: scored ? "mid" : "hi", text: scored ? `${nm} กรอกผลแล้ว ${scored} คน ยังไม่ประกาศผล` : `${nm} ยังไม่ได้กรอกผล`, href: "#/results", go: "ไปกรอกผล" });
+        if (left && !scored && ev.date === now) t.push({ lvl: "mid", text: `${nm} แข่งวันนี้ ยังไม่ได้เช็คชื่อ ${left} ${unit}`, act: "goRegs", ev: ev.id, go: "ไปเช็คชื่อ" });
+        else t.push({ lvl: scored ? "mid" : "hi", text: scored ? `${nm} กรอกผลแล้ว ${scored} ${unit} ยังไม่ประกาศผล` : `${nm} ยังไม่ได้กรอกผล`, act: "goResults", ev: ev.id, go: "ไปกรอกผล" });
       }
       clashesOf(ev).filter((o) => o.id > ev.id).forEach((o) => t.push({ lvl: "hi", text: `${nm} ใช้สถานที่เดียวกับ ${esc(MF.eventTitle(o))} ในเวลาที่ทับกัน`, href: "#/events", go: "แก้ไข" }));
     });
@@ -300,7 +327,7 @@
   function famGroups() {
     const m = new Map();
     visibleEvents().forEach((e) => { if (!m.has(e.family)) m.set(e.family, []); m.get(e.family).push(e); });
-    const order = Object.keys(MF.FAMILIES);
+    const order = [...new Set(S().events.map((e) => e.family))];
     return [...m].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
   }
   function famCard(fid, evs, admin) {
@@ -393,7 +420,7 @@
     }
     fm.name = name; fm.blurb = E("blurb").value.trim(); fm.color = E("color").value;
     vals.forEach((v) => Object.assign(v.ev, { open: v.open, date: v.date, start: v.start, end: v.end, room: v.room, teachers: v.teachers, teamSize: size }));
-    commit(); closeModal(); render(); toast("บันทึกแล้ว");
+    commit("บันทึกแล้ว"); closeModal(); render();
   }
   function submitEvAdd(f) {
     if (!isAdmin()) return;
@@ -434,7 +461,7 @@
     return rs.sort(byCode);
   }
   function vRegs() {
-    return `<div class="page-h"><h1>ผู้สมัคร</h1><p>${isAdmin() ? "เช็คชื่อวันแข่ง เพิ่มหรือลบใบสมัคร และส่งออกเป็นไฟล์ CSV" : "เช็คชื่อวันแข่ง เพิ่มใบสมัคร และส่งออกเป็นไฟล์ CSV"}</p></div>
+    return `<div class="page-h"><h1>ผู้สมัคร</h1><p>${isAdmin() ? "เช็คชื่อวันแข่ง เพิ่ม แก้ หรือลบใบสมัคร และส่งออกเป็นไฟล์ CSV" : "เช็คชื่อวันแข่ง เพิ่มหรือแก้ใบสมัคร และส่งออกเป็นไฟล์ CSV"}</p></div>
     <div class="toolbar">
       <div class="field"><span>มุมมอง</span><span class="seg" role="group" aria-label="มุมมอง">
         <button type="button" class="${ui.regView === "event" ? "on" : ""}" aria-pressed="${ui.regView === "event"}" data-act="rview" data-v="event">ตามรายการ</button>
@@ -457,14 +484,15 @@
     const names = r.members.map((m) => `<span class="pn"><span>${esc(MF.fullName(m))}</span> <small>${esc(gradeStr(m))}</small></span>`).join('<span class="plus"> + </span>');
     return `<div class="rrow${r.status === "absent" ? " absent" : ""}"><span class="code">${esc(r.code)}</span>
       <span class="who2">${names}${r.teamName ? ` <small>${esc(r.teamName)}</small>` : ""}</span>
-      <span class="acts2">${STAT_BTNS(r)}${isAdmin() ? `<button type="button" class="btn sm line-bad" data-act="delReg" data-id="${r.id}">ลบ</button>` : ""}</span></div>`;
+      <span class="acts2">${STAT_BTNS(r)}<button type="button" class="btn sm ghost" data-act="editReg" data-id="${r.id}">แก้ไข</button>${isAdmin() ? `<button type="button" class="btn sm line-bad" data-act="delReg" data-id="${r.id}">ลบ</button>` : ""}</span></div>`;
   }
   function drawByEvent(all) {
     const open = !!(ui.regEvent || ui.regQ.trim());
     const groups = visibleEvents().map((ev) => [ev, all.filter((r) => r.eventId === ev.id)]).filter(([, rs]) => rs.length);
     return `<p class="muted small" style="margin-bottom:8px">${all.length} ใบสมัคร ใน ${groups.length} รายการ</p>
     <div class="egroups">${groups.map(([ev, rs]) => {
-      return `<details class="egroup"${open ? " open" : ""}><summary>${chip(ev)}<span class="gcount">${rs.length} ${ev.teamSize > 1 ? "ทีม" : "คน"}</span></summary>
+      const isOpen = ui.regOpen.has(ev.id) ? ui.regOpen.get(ev.id) : open;
+      return `<details class="egroup" data-ev="${esc(ev.id)}"${isOpen ? " open" : ""}><summary>${chip(ev)}<span class="gcount">${rs.length} ${ev.teamSize > 1 ? "ทีม" : "คน"}</span></summary>
         <div class="rrows">${rs.map((r) => regRow(r)).join("")}</div></details>`; }).join("")}</div>`;
   }
   function drawByStudent(all) {
@@ -497,19 +525,43 @@
     });
     download("ผู้สมัคร-MathFest.csv", csvText(rows)); toast(`ส่งออก ${rows.length - 1} แถวแล้ว`);
   }
-  function memberFields(n, ev) {
-    const g0 = ev ? ev.grades[0] : 1;
-    return Array.from({ length: n }, (_, i) => `<fieldset class="mem" style="border-width:2px"><legend>${n > 1 ? (i ? "คนที่ 2 (ไม่บังคับ ถ้าสมัครคนเดียวเว้นว่างไว้)" : "คนที่ 1") : "ข้อมูลนักเรียน"}</legend>
+  /* ms = ข้อมูลเดิมตอนแก้ไข */
+  function memberFields(n, ev, ms = []) {
+    const g0 = ev ? ev.grades[0] : 1, opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${l}</option>`).join("");
+    return Array.from({ length: n }, (_, i) => { const m = ms[i] || {}, val = (k) => ` value="${esc(m[k])}"`, rq = i ? "" : " required"; return `<fieldset class="mem" style="border-width:2px"><legend>${n > 1 ? (i ? "คนที่ 2 (ไม่บังคับ ถ้าไม่มีคู่เว้นว่างไว้)" : "คนที่ 1") : "ข้อมูลนักเรียน"}</legend>
       <div class="row">
-        <label class="field"><span>เลขประจำตัว 5 หลัก</span><input class="input" name="sid${i}" inputmode="numeric" maxlength="5"${i ? "" : " required"}></label>
-        <label class="field"><span>คำนำหน้า</span><select class="select" name="prefix${i}">${["ด.ช.", "ด.ญ.", "นาย", "นางสาว"].map((p) => `<option>${p}</option>`).join("")}</select></label></div>
+        <label class="field"><span>เลขประจำตัว 5 หลัก</span><input class="input" name="sid${i}" inputmode="numeric" maxlength="5"${val("sid")}${rq}></label>
+        <label class="field"><span>คำนำหน้า</span><select class="select" name="prefix${i}">${opts(["ด.ช.", "ด.ญ.", "นาย", "นางสาว"].map((p) => [p, p]), m.prefix)}</select></label></div>
       <div class="row">
-        <label class="field"><span>ชื่อ</span><input class="input" name="first${i}"${i ? "" : " required"}></label>
-        <label class="field"><span>นามสกุล</span><input class="input" name="last${i}"${i ? "" : " required"}></label></div>
+        <label class="field"><span>ชื่อ</span><input class="input" name="first${i}"${val("first")}${rq}></label>
+        <label class="field"><span>นามสกุล</span><input class="input" name="last${i}"${val("last")}${rq}></label></div>
       <div class="row">
-        <label class="field"><span>ชั้น</span><select class="select" name="grade${i}">${[1, 2, 3, 4, 5, 6].map((g) => `<option value="${g}"${g === g0 ? " selected" : ""}>ม.${g}</option>`).join("")}</select></label>
-        <label class="field"><span>ห้อง</span><select class="select" name="room${i}"${i ? "" : " required"}><option value="">เลือก</option>${Array.from({ length: 13 }, (_, k) => `<option value="${k + 1}">ห้อง ${k + 1}</option>`).join("")}</select></label>
-        <label class="field"><span>เลขที่</span><input class="input" type="number" min="1" name="no${i}"${i ? "" : " required"}></label></div></fieldset>`).join("");
+        <label class="field"><span>ชั้น</span><select class="select" name="grade${i}">${opts((ev ? ev.grades : [1, 2, 3, 4, 5, 6]).map((g) => [g, "ม." + g]), m.grade || g0)}</select></label>
+        <label class="field"><span>ห้อง</span><select class="select" name="room${i}"${rq}>${opts([["", "เลือก"], ...Array.from({ length: 13 }, (_, k) => [k + 1, "ห้อง " + (k + 1)])], m.room || "")}</select></label>
+        <label class="field"><span>เลขที่</span><input class="input" type="number" min="1" max="99" name="no${i}"${val("no")}${rq}></label></div></fieldset>`; }).join("");
+  }
+  /* อ่านสมาชิกจากฟอร์ม คนที่ 2 ที่เว้นว่างทั้งเลข ชื่อ และนามสกุล ถือว่าไม่มีคู่ */
+  const readMembers = (f, n) => Array.from({ length: n }, (_, i) => ({
+    sid: f["sid" + i].value.trim(), prefix: f["prefix" + i].value, first: f["first" + i].value.trim(), last: f["last" + i].value.trim(),
+    grade: f["grade" + i].value, room: f["room" + i].value, no: f["no" + i].value,
+  })).filter((m, i) => i === 0 || m.sid || m.first || m.last);
+  function openEditReg(id) {
+    const r = S().regs.find((x) => x.id === id), ev = r && MF.eventById(r.eventId); if (!ev) return;
+    openModal(`<form data-form="editReg" data-id="${esc(id)}"><h2>แก้ใบสมัคร ${esc(r.code)}</h2>
+      <p class="muted">${esc(MF.eventTitle(ev))}${ev.teamSize > 1 ? " เพิ่มคู่โดยกรอกคนที่ 2 หรือเอาคู่ออกโดยลบข้อมูลคนที่ 2 ให้ว่าง" : ""}</p>
+      ${memberFields(ev.teamSize, ev, r.members)}
+      <p class="form-err" role="alert"></p>
+      <div class="actions"><button type="button" class="btn sm ghost" data-act="closeModal">ยกเลิก</button><button type="submit" class="btn sm primary">บันทึก</button></div></form>`, "wide");
+  }
+  async function submitEditReg(f) {
+    const r = S().regs.find((x) => x.id === f.dataset.id), err = $(".form-err", f); if (!r) { closeModal(); return; }
+    const members = readMembers(f, MF.eventById(r.eventId).teamSize);
+    if (members.some((m) => !m.room || !m.no)) { err.textContent = "กรอกห้องและเลขที่ให้ครบ"; return; }
+    const go = $('button[type="submit"]', f); go.disabled = true;
+    const res = await MF.editReg(r.id, members);
+    go.disabled = false;
+    if (res.error) { err.textContent = res.error; return; }
+    closeModal(); drawRegList(); toast("แก้ใบสมัคร " + r.code + " แล้ว");
   }
   function openAddReg() {
     const evs = visibleEvents();
@@ -524,15 +576,12 @@
   const addMembersHtml = (ev) => memberFields(ev.teamSize, ev);
   async function submitAddReg(f) {
     const ev = MF.eventById(f.eventId.value), err = $(".form-err", f);
-    const members = Array.from({ length: ev.teamSize }, (_, i) => ({
-      sid: f["sid" + i].value.trim(), prefix: f["prefix" + i].value, first: f["first" + i].value.trim(), last: f["last" + i].value.trim(),
-      grade: f["grade" + i].value, room: f["room" + i].value, no: f["no" + i].value,
-    })).filter((m, i) => i === 0 || m.sid || m.first);
+    const members = readMembers(f, ev.teamSize);
     if (members.some((m) => !m.room || !m.no)) { err.textContent = "กรอกห้องและเลขที่ให้ครบ"; return; }
     const go = $('button[type="submit"]', f); if (go) go.disabled = true;
     const res = await MF.register(ev.id, members, f.teamName ? f.teamName.value.trim() : "");
     if (go) go.disabled = false;
-    if (res.error) { err.textContent = res.error + (/ปิดรับ/.test(res.error) ? " (ต้องให้สถานะงานเป็น “เปิดรับสมัคร” และเปิดรายการนี้ไว้)" : ""); return; }
+    if (res.error) { err.textContent = res.error; return; }
     closeModal(); toast("เพิ่มแล้ว รหัส " + res.reg.code);
   }
 
@@ -624,7 +673,7 @@
     const res = S().results[ev.id], on = !!(res && res.published), idx = MF.phaseIndex(), need = MF.PHASES.findIndex((p) => p.id === "results");
     return `<div class="pubbar${on ? " on" : ""}"><label class="switch big"><input type="checkbox" data-act="pub" ${on ? "checked" : ""} aria-label="ประกาศผล"><i></i></label>
       <div><b>${on ? "ประกาศผลแล้ว" : "ยังไม่ประกาศผล"}</b>
-      <span class="muted small">${on ? "นักเรียนเห็นผลรายการนี้ได้" : "นักเรียนยังไม่เห็นผลรายการนี้"}${idx < need ? ` สถานะงานตอนนี้คือ “${esc(phaseLabel(MF.phase()))}” หน้านักเรียนจะแสดงผลเมื่อเปลี่ยนเป็น “${esc(phaseLabel("results"))}”` : ""}</span></div></div>`;
+      <span class="muted small">${on && idx >= need ? "นักเรียนเห็นผลรายการนี้แล้ว" : "นักเรียนยังไม่เห็นผลรายการนี้"}${on && idx < need ? ` จะเห็นเมื่อสถานะงานเปลี่ยนเป็น “${esc(phaseLabel("results"))}” (ตอนนี้คือ “${esc(phaseLabel(MF.phase()))}”)` : ""}</span></div></div>`;
   }
   function rankHtml(ev) {
     const rk = MF.ranking(ev.id), unit = MF.lowerIsBetter(ev) ? "วินาที" : "คะแนน";
@@ -641,9 +690,23 @@
     $$("[data-rk]").forEach((n) => { const x = rk.find((y) => y.reg.id === n.dataset.rk); n.textContent = x ? x.rank : ""; n.classList.toggle("top", !!x && x.rank <= 3); });
     const p = $("#rankPanel"); if (p) p.innerHTML = rankHtml(ev);
   }
-  function afterResults() { const ev = resEvent(); if (ev) updateRanks(ev); }
+  function afterResults() { const ev = resEvent(); if (ev) updateRanks(ev); updateSaveNote(); }
   let scoreT;
-  function flushScores() { if (scoreT) { clearTimeout(scoreT); scoreT = null; commit(); const n = $("#saveNote"); if (n) n.textContent = "บันทึกอัตโนมัติแล้ว " + new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); } }
+  let savedAt = "";
+  const clock = () => new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  function updateSaveNote() {
+    const n = $("#saveNote"); if (!n) return;
+    n.classList.toggle("bad", MF.saving !== "ok");
+    n.textContent = MF.saving !== "ok" ? "ยังไม่ได้บันทึก คะแนนที่กรอกเก็บไว้ในเครื่องนี้ก่อน" : savedAt ? "บันทึกแล้ว " + savedAt : "";
+  }
+  function flushScores() {
+    if (!scoreT) return;
+    clearTimeout(scoreT); scoreT = null;
+    commit().then((ok) => {
+      if (ok) savedAt = clock();
+      if (!scoreT) updateSaveNote();
+    });
+  }
   function onScore(t) {
     const ev = resEvent(); if (!ev) return;
     const res = (S().results[ev.id] = S().results[ev.id] || { scores: {}, published: false });
@@ -665,8 +728,8 @@
       t.checked = false;
       if (!(await ask("ประกาศผล " + MF.eventTitle(ev), "นักเรียนจะเห็นอันดับและคะแนนของรายการนี้ ยกเลิกการประกาศได้ภายหลัง", "ประกาศผล"))) return;
     }
-    res.published = !res.published; commit();
-    $("#pubbar").innerHTML = pubbarHtml(ev); toast(res.published ? "ประกาศผลแล้ว" : "ยกเลิกการประกาศผลแล้ว");
+    res.published = !res.published; commit(res.published ? "ประกาศผลแล้ว" : "ยกเลิกการประกาศผลแล้ว");
+    $("#pubbar").innerHTML = pubbarHtml(ev);
   }
 
   /* =====================================================================
@@ -744,7 +807,7 @@
         ${roleList.map((r) => { const n = sv.filter((x) => x.role === r).length; return `<div class="bar"><span>${esc(r)}</span><span class="track"><i style="width:${n / maxRole * 100}%"></i></span><b>${n}</b></div>`; }).join("")}</div></section>
       ${svq().askFavorite ? `<section class="card"><h2>รายการที่ชอบที่สุด</h2><div class="bars">
         ${favs.map(([f, n]) => `<div class="bar fav c-${MF.FAMILIES[f].color}"><span class="chip">${MF.glyph(f, 18)}<span>${esc(MF.FAMILIES[f].name)}</span></span><span class="track"><i style="width:${n / maxFav * 100}%"></i></span><b>${n}</b></div>`).join("")}</div></section>` : ""}
-      <section class="card"><h2>ความคิดเห็น (${cmts.length})</h2>${cmts.length ? `<div class="cmts">${cmts.map((x) => `<div class="cmt"><p>${esc(x.comment)}</p><div class="m">${x.role ? `<span>${esc(x.role)}</span>` : ""}<span>ม.${esc(x.grade)}</span><span>${dtShort(x.at)}</span></div></div>`).join("")}</div>` : '<p class="muted">ยังไม่มีความคิดเห็น</p>'}</section></div>`;
+      <section class="card"><h2>ความคิดเห็น (${cmts.length})</h2>${cmts.length ? `<div class="cmts">${cmts.map((x) => `<div class="cmt"><p>${esc(x.comment)}</p><div class="m">${x.role ? `<span>${esc(x.role)}</span>` : ""}${x.grade ? `<span>ม.${esc(x.grade)}</span>` : ""}<span>${dtShort(x.at)}</span></div></div>`).join("")}</div>` : '<p class="muted">ยังไม่มีความคิดเห็น</p>'}</section></div>`;
   }
   function vSurvey() {
     const sv = S().surveys || [], tab = isAdmin() ? ui.svTab : "a";
@@ -758,7 +821,7 @@
   function exportSurvey() {
     const qs = svq().questions;
     const rows = [["เวลา", "ชั้น", "ผู้ตอบ", ...qs.map((q) => q.text), "รายการที่ชอบ", "ความคิดเห็น"]];
-    (S().surveys || []).forEach((x) => rows.push([new Date(x.at).toLocaleString("th-TH"), "ม." + x.grade, x.role || "", ...qs.map((q) => (x.ratings || {})[q.id] ?? ""), (MF.FAMILIES[x.favorite] || {}).name || x.favorite || "", x.comment || ""]));
+    (S().surveys || []).forEach((x) => rows.push([new Date(x.at).toLocaleString("th-TH"), x.grade ? "ม." + x.grade : "", x.role || "", ...qs.map((q) => (x.ratings || {})[q.id] ?? ""), (MF.FAMILIES[x.favorite] || {}).name || x.favorite || "", x.comment || ""]));
     download("แบบประเมิน-" + MF.title() + ".csv", csvText(rows)); toast("ส่งออกแล้ว");
   }
   function saveSurvey() {
@@ -770,7 +833,7 @@
     d.roles = d.roles.map((r) => r.trim()).filter(Boolean);
     if (!d.roles.length) { toast("ใส่ผู้ตอบอย่างน้อย 1 แบบ"); return; }
     S().survey = JSON.parse(JSON.stringify(d)); ui.svDraft = null;
-    commit(); render(); toast("บันทึกแบบประเมินแล้ว");
+    commit("บันทึกแบบประเมินแล้ว"); render();
   }
   const refreshPreview = () => { const p = $("#svPrev"); if (p) p.innerHTML = previewHtml(draft()); };
 
@@ -816,12 +879,17 @@
       ${MF.live ? "" : `<section class="card danger-zone"><h2>ล้างข้อมูล</h2><p class="muted" style="margin-bottom:12px">ผู้สมัคร ผลการแข่ง ประกาศ แบบประเมิน และการตั้งค่าทั้งหมดจะกลับเป็นข้อมูลตัวอย่าง</p>
         <button class="btn sm danger" data-act="resetData">ล้างข้อมูลกลับเป็นตัวอย่าง</button></section>`}</div>`;
   }
-  function saveSettings(f) {
+  async function saveSettings(f) {
     const s = S().settings, y = Number(f.year.value);
     if (!Number.isInteger(y) || y < 2500 || y > 2700) { toast("ปี พ.ศ. ต้องเป็นตัวเลข เช่น 2570"); return; }
+    if (y !== Number(s.year) && !(await ask(`เปลี่ยนเป็นปี ${y}`, S().regs.length
+      ? `ใบสมัคร ${S().regs.length} ใบและผลแข่งของปี ${s.year} จะไม่แสดงในหน้านี้จนกว่าจะเปลี่ยนปีกลับ ถ้าต้องการเริ่มงานปีใหม่ ให้ใช้ปุ่ม “เริ่มงานปีใหม่” ด้านล่างแทน`
+      : `หน้านักเรียนจะแสดงเป็นปี ${y} ทันที`, "เปลี่ยนปี", S().regs.length > 0))) return;
+    const old = Number(s.year);
     ["eventName", "school", "dept"].forEach((n) => { if (f[n].value.trim()) s[n] = f[n].value.trim(); });
     s.year = y;
-    commit(); render(); toast("บันทึกข้อมูลงานแล้ว");
+    const saved = commit("บันทึกข้อมูลงานแล้ว"); render();
+    if (y !== old && MF.live && await saved) MF.reload();
   }
   function saveSchedule(f) {
     const v = {}; ["regOpen", "regClose", "listDate", "resultDate", "surveyOpen", "surveyClose"].forEach((n) => (v[n] = f[n].value));
@@ -837,7 +905,7 @@
     const s = S().settings;
     ["regOpen", "regClose"].forEach((n) => (s[n] = v[n] + ":00+07:00"));
     ["listDate", "resultDate", "surveyOpen", "surveyClose"].forEach((n) => (s[n] = v[n]));
-    commit(); render(); toast("บันทึกกำหนดการแล้ว");
+    commit("บันทึกกำหนดการแล้ว"); render();
   }
   async function startNewYear(f) {
     const y = Number(f.year.value), cur = Number(S().settings.year);
@@ -876,7 +944,7 @@
       if (!/^\d{4}$/.test(pin)) { toast("PIN ของ " + nm + " ต้องเป็นตัวเลข 4 หลัก"); return; }
     }
     ts.forEach((t) => { t.name = f["name_" + t.id].value.trim(); t.pin = f["pin_" + t.id].value.trim(); });
-    commit(); render(); toast("บันทึกครูแล้ว");
+    commit("บันทึกครูแล้ว"); render();
   }
 
   /* =====================================================================
@@ -896,20 +964,25 @@
       if (S().settings.phaseMode === "auto") return;
       const p = MF.PHASES.find((x) => x.id === b.dataset.id);
       if (!p || !(await ask("เปลี่ยนสถานะงาน", `เปลี่ยนเป็น “${p.label}” หรือไม่ หน้านักเรียนจะเปลี่ยนตามทันที`, "เปลี่ยนสถานะ"))) return;
-      S().settings.phase = p.id; commit(); render(); toast("เปลี่ยนสถานะเป็น " + p.label);
+      S().settings.phase = p.id; commit("เปลี่ยนสถานะเป็น " + p.label); render();
     },
     mark(b) {
       const r = S().regs.find((x) => x.id === b.dataset.id); if (!r) return;
       r.status = r.status === b.dataset.s ? "registered" : b.dataset.s;
       commit(); drawRegList();
+      const again = $(`[data-act="mark"][data-id="${r.id}"][data-s="${b.dataset.s}"]`); if (again) again.focus({ preventScroll: true });
     },
+    editReg(b) { openEditReg(b.dataset.id); },
+    goRegs(b) { Object.assign(ui, { regEvent: b.dataset.ev, regLevel: "", regStatus: "", regQ: "", regView: "event" }); ui.regOpen.clear(); location.hash = "#/regs"; },
+    goResults(b) { ui.resEvent = b.dataset.ev; location.hash = "#/results"; },
+    retrySave() { MF.retrySave(); },
     async delReg(b) {
       if (!isAdmin()) return;
       const r = S().regs.find((x) => x.id === b.dataset.id); if (!r) return;
       if (!(await ask("ลบใบสมัคร", `ลบใบสมัคร ${r.code} ของ ${namesPlain(r)} ลบแล้วเรียกคืนไม่ได้`, "ลบ", true))) return;
       S().regs = S().regs.filter((x) => x.id !== r.id);
       const res = S().results[r.eventId]; if (res && res.scores) delete res.scores[r.id];
-      commit(); drawRegList(); toast("ลบใบสมัครแล้ว");
+      commit("ลบใบสมัครแล้ว"); drawRegList();
     },
     moreRegs() { ui.regLimit += 100; drawRegList(); },
     addReg: openAddReg,
@@ -927,7 +1000,7 @@
       if (!isAdmin()) return;
       const a = (S().announcements || []).find((x) => x.id === b.dataset.id); if (!a) return;
       if (!(await ask("ลบประกาศ", `ลบประกาศ “${a.title}” ลบแล้วเรียกคืนไม่ได้`, "ลบ", true))) return;
-      S().announcements = S().announcements.filter((x) => x.id !== a.id); commit(); render(); toast("ลบประกาศแล้ว");
+      S().announcements = S().announcements.filter((x) => x.id !== a.id); commit("ลบประกาศแล้ว"); render();
     },
     exportSurvey,
     rview(b) { ui.regView = b.dataset.v; ui.regLimit = 100; $$('[data-act="rview"]').forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); }); drawRegList(); },
@@ -944,16 +1017,16 @@
   };
   const CHG = {
     filter(t) {
-      ui[t.dataset.key] = t.value; ui.regLimit = 100;
+      ui[t.dataset.key] = t.value; ui.regLimit = 100; ui.regOpen.clear();
       if (route().id === "regs") drawRegList(); else render();
     },
     tadd(t) { const box = t.closest(".tpick"); if (box && t.value) setPick(box, [...tpickIds(box), t.value]); },
-    phaseMode(t) { S().settings.phaseMode = t.checked ? "auto" : "manual"; if (!t.checked) S().settings.phase = MF.autoPhase(); commit(); render(); toast(t.checked ? "ช่วงงานเปลี่ยนตามวันที่แล้ว" : "เปลี่ยนช่วงงานเองแล้ว"); },
+    phaseMode(t) { S().settings.phaseMode = t.checked ? "auto" : "manual"; if (!t.checked) S().settings.phase = MF.autoPhase(); commit(t.checked ? "ช่วงงานเปลี่ยนตามวันที่แล้ว" : "เปลี่ยนช่วงงานเองแล้ว"); render(); },
     svfav(t) { draft().askFavorite = t.checked; refreshPreview(); },
     addEv(t) { const ev = MF.eventById(t.value); $("#addMembers").innerHTML = addMembersHtml(ev); },
   };
   const INP = {
-    regq(t) { ui.regQ = t.value; ui.regLimit = 100; drawRegList(); },
+    regq(t) { ui.regQ = t.value; ui.regLimit = 100; ui.regOpen.clear(); drawRegList(); },
     score: onScore,
     svq(t) { draft().questions[Number(t.dataset.i)].text = t.value; refreshPreview(); },
     svintro(t) { draft().intro = t.value; refreshPreview(); },
@@ -969,6 +1042,7 @@
       render();
     },
     addReg: submitAddReg,
+    editReg: submitEditReg,
     evEdit: submitEvEdit,
     evAdd: submitEvAdd,
     ann(f) {
@@ -979,7 +1053,7 @@
       const a = id && list.find((x) => x.id === id);
       if (a) { a.title = title; a.body = f.body.value.trim(); a.pin = f.pin.checked; }
       else list.push({ id: "a" + Date.now(), at: new Date().toISOString(), pin: f.pin.checked, title, body: f.body.value.trim() });
-      commit(); closeModal(); render(); toast("บันทึกประกาศแล้ว");
+      commit("บันทึกประกาศแล้ว"); closeModal(); render();
     },
     settings: saveSettings,
     schedule: saveSchedule,
@@ -989,6 +1063,8 @@
   };
 
   document.addEventListener("click", (e) => {
+    const sm = e.target.closest(".egroup > summary");
+    if (sm) ui.regOpen.set(sm.parentElement.dataset.ev, !sm.parentElement.open); /* จำว่ากางอยู่ ไม่ให้หุบตอนวาดใหม่ */
     const b = e.target.closest("[data-act]");
     if (b && ACT[b.dataset.act]) { if (b.tagName === "A") e.preventDefault(); ACT[b.dataset.act](b, e); }
     const a = e.target.closest("dialog.modal .moresheet a");
@@ -1031,8 +1107,11 @@
     setTimeout(() => { const a = document.activeElement; if (pendingRender && !(a && a.closest && a.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); }, 300);
   });
 
-  /* บันทึกไม่สำเร็จ (เช่นเน็ตหลุดหรือไม่มีสิทธิ์) ข้อมูลบนจอจะโหลดใหม่จากฐานข้อมูล */
+  /* ไม่มีสิทธิ์หรือมีคนแก้ก่อน: ข้อมูลบนจอจะโหลดใหม่จากฐานข้อมูล  เน็ตหลุด: เก็บไว้แล้วลองส่งใหม่เอง */
   MF.onError((msg) => toast(msg));
+  MF.onSaving(drawSaveBar);
+  /* กลับมาที่แท็บนี้ ดึงงานล่าสุดของครูคนอื่น ยกเว้นตอนมีหน้าต่างหรือแบบประเมินที่แก้ค้างอยู่ */
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("dialog.modal") && !ui.svDraft && !scoreT) MF.refresh(); });
   if (MF.live) renderGate();
   MF.ready.then(() => { document.title = "หลังบ้าน " + MF.title(); render(); });
 })();

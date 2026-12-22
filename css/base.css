@@ -14,8 +14,8 @@
   --sky: #39b7ff;
   --tile: #f4d89a;        /* สีเบี้ย A-Math */
   --white: #ffffff;
-  --ok: #0f9d6e;
-  --bad: #e5304d;
+  --ok: #0b7a55;
+  --bad: #d11f3f;
 
   --f-display: "Chakra Petch", "IBM Plex Sans Thai Looped", sans-serif;
   --f-body: "IBM Plex Sans Thai Looped", "Chakra Petch", sans-serif;
@@ -51,7 +51,7 @@ a { color: inherit; }
 /* สีประจำรายการ: ใส่ class c-<สี> แล้วใช้ var(--c) / var(--c-on) */
 .c-cobalt    { --c: var(--cobalt);    --c-on: #fff; }
 .c-sun       { --c: var(--sun);       --c-on: var(--ink); }
-.c-flamingo  { --c: var(--flamingo);  --c-on: #fff; }
+.c-flamingo  { --c: var(--flamingo);  --c-on: var(--ink); }
 .c-mint      { --c: var(--mint);      --c-on: var(--ink); }
 .c-ink       { --c: var(--ink);       --c-on: #fff; }
 .c-tangerine { --c: var(--tangerine); --c-on: var(--ink); }
@@ -99,7 +99,7 @@ a { color: inherit; }
   position: fixed; left: 50%; bottom: 96px; z-index: 90;
   transform: translate(-50%, 20px); opacity: 0;
   padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #fff;
-  font-weight: 600; transition: .3s var(--ease-out); pointer-events: none; max-width: calc(100% - 32px);
+  font-weight: 600; transition: .3s var(--ease-out); pointer-events: none; width: max-content; max-width: calc(100% - 32px);
 }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 

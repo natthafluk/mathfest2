@@ -234,6 +234,9 @@ button.step:hover { border-color: var(--ink); }
 .pod.p3 .pb { height: 58px; background: color-mix(in srgb, var(--tangerine) 45%, #fff); }
 .rank-tbl td, .rank-tbl th { padding: 6px 8px; }
 .savenote { font-size: 13px; color: var(--ink-2); min-height: 1.4em; }
+.savenote.bad { color: var(--bad); font-weight: 600; }
+/* แถบเตือนงานที่ยังส่งไม่ถึงฐานข้อมูล */
+#saveBar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding: 10px 16px; background: var(--sun); border-bottom: 2px solid var(--ink); }
 
 /* ---------- ประกาศ ---------- */
 .ann { display: grid; gap: 6px; }
@@ -384,3 +387,14 @@ dialog.modal::backdrop { background: rgba(13, 27, 94, .45); }
   #printRoot .sheet { width: auto; margin: 0; padding: 0; border: 0; box-shadow: none; break-after: page; }
   #printRoot .sheet:last-child { break-after: auto; }
 }
+
+/* ปุ่มและช่องกรอกบนมือถือ สูงพอให้นิ้วแตะไม่พลาด */
+@media (max-width: 819px) {
+  .btn.sm, .qbtns .btn.sm, .seg button, .opt { min-height: 44px; }
+  .view .input, .view .select, .modal .input, .modal .select { min-height: 44px; }
+  .swatch { width: 44px; height: 44px; }
+  .tsel { min-height: 44px; }
+  .tsel button { width: 36px; height: 36px; }
+  .egroup summary { min-height: 48px; }
+}
+@media print { #saveBar { display: none; } }

@@ -275,11 +275,11 @@
     const g = cv.getContext("2d");
     g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
     g.fillStyle = "#111"; g.textAlign = "center";
-    g.font = "bold 56px Sarabun, sans-serif"; g.fillText("สมัครแข่ง MathFest " + S().settings.year, W / 2, 90);
+    g.font = "bold 56px Sarabun, sans-serif"; g.fillText("สมัครแข่ง " + MF.title(), W / 2, 90);
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(quiet + c * cell, top + quiet + r * cell, cell, cell);
     g.font = "28px Sarabun, sans-serif"; g.fillText(url, W / 2, top + W + 40);
     const a = document.createElement("a");
-    a.href = cv.toDataURL("image/png"); a.download = "MathFest-" + S().settings.year + "-QR.png";
+    a.href = cv.toDataURL("image/png"); a.download = "MathFest-" + MF.showYear() + "-QR.png";
     document.body.appendChild(a); a.click(); a.remove();
     toast("บันทึกรูป QR แล้ว");
   }
@@ -856,7 +856,7 @@
     return `<div class="page-h"><h1>ตั้งค่า</h1><p>เฉพาะผู้ดูแลระบบ สถานะงานเปลี่ยนได้ที่หน้าภาพรวม</p></div>
     <div class="stack-y">
       <form class="card" data-form="settings"><h2>ข้อมูลงาน</h2><div class="form-grid">
-        ${txt("eventName", "ชื่องาน")}<label class="field"><span>ปี พ.ศ.</span><input class="input" type="number" min="2500" max="2700" name="year" value="${esc(s.year)}"></label>${txt("school", "ชื่อโรงเรียน")}${txt("dept", "กลุ่มสาระฯ หรือฝ่าย")}</div>
+        ${txt("eventName", "ชื่องาน")}<label class="field"><span>ปีบนชื่องาน</span><input class="input" type="number" min="2000" max="2700" name="showYear" value="${esc(MF.showYear())}" required></label><label class="field"><span>ปี พ.ศ. ที่เก็บข้อมูล</span><input class="input" type="number" min="2500" max="2700" name="year" value="${esc(s.year)}"></label>${txt("school", "ชื่อโรงเรียน")}${txt("dept", "กลุ่มสาระฯ หรือฝ่าย")}</div>
         <p class="muted small" style="margin-top:8px">ชื่อที่นักเรียนเห็นคือ “${esc(MF.title())}”</p>
         <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกข้อมูลงาน</button></div></form>
       <form class="card" data-form="schedule"><h2>กำหนดการแต่ละช่วง</h2>
@@ -874,20 +874,21 @@
           <label class="sw-row"><input type="checkbox" name="shift" checked style="width:20px;height:20px"><span>เลื่อนวันทั้งหมดไป 1 ปี</span></label>
           <button class="btn sm danger" type="submit">เริ่มงานปีใหม่</button></div></form>
       <section class="card"><h2>ปีที่ผ่านมา</h2>${arc.length ? `<div class="arc-list">${arc.map((a, i) => { const sids = new Set((a.regs || []).flatMap((r) => r.members.map((m) => m.sid)));
-        return `<div class="arc-row"><div><b>${esc(a.eventName || "")} ${esc(a.year)}</b><small>${(a.regs || []).length} ใบสมัคร · ${sids.size} นักเรียนไม่ซ้ำ · ${(a.surveys || []).length} แบบประเมิน</small></div>
+        return `<div class="arc-row"><div><b>${esc(a.eventName || "")} ${esc(a.showYear || a.year)}</b><small>${(a.regs || []).length} ใบสมัคร · ${sids.size} นักเรียนไม่ซ้ำ · ${(a.surveys || []).length} แบบประเมิน</small></div>
           <span class="arc-btns"><button type="button" class="btn sm" data-act="arcRegs" data-i="${i}">ส่งออกผู้สมัคร CSV</button><button type="button" class="btn sm" data-act="arcRes" data-i="${i}">ส่งออกผลแข่ง CSV</button></span></div>`; }).join("")}</div>` : '<p class="muted">ยังไม่มีข้อมูลปีที่ผ่านมา</p>'}</section>
       ${MF.live ? "" : `<section class="card danger-zone"><h2>ล้างข้อมูล</h2><p class="muted" style="margin-bottom:12px">ผู้สมัคร ผลการแข่ง ประกาศ แบบประเมิน และการตั้งค่าทั้งหมดจะกลับเป็นข้อมูลตัวอย่าง</p>
         <button class="btn sm danger" data-act="resetData">ล้างข้อมูลกลับเป็นตัวอย่าง</button></section>`}</div>`;
   }
   async function saveSettings(f) {
-    const s = S().settings, y = Number(f.year.value);
+    const s = S().settings, y = Number(f.year.value), sy = Number(f.showYear.value);
+    if (!Number.isInteger(sy) || sy < 2000 || sy > 2700) { toast("ปีบนชื่องานต้องเป็นตัวเลข 4 หลัก เช่น 2026"); return; }
     if (!Number.isInteger(y) || y < 2500 || y > 2700) { toast("ปี พ.ศ. ต้องเป็นตัวเลข เช่น 2570"); return; }
     if (y !== Number(s.year) && !(await ask(`เปลี่ยนเป็นปี ${y}`, S().regs.length
       ? `ใบสมัคร ${S().regs.length} ใบและผลแข่งของปี ${s.year} จะไม่แสดงในหน้านี้จนกว่าจะเปลี่ยนปีกลับ ถ้าต้องการเริ่มงานปีใหม่ ให้ใช้ปุ่ม “เริ่มงานปีใหม่” ด้านล่างแทน`
-      : `หน้านักเรียนจะแสดงเป็นปี ${y} ทันที`, "เปลี่ยนปี", S().regs.length > 0))) return;
+      : `ข้อมูลใหม่จะเก็บเป็นปี ${y} ส่วนปีบนชื่องานแก้ที่ช่อง “ปีบนชื่องาน”`, "เปลี่ยนปี", S().regs.length > 0))) return;
     const old = Number(s.year);
     ["eventName", "school", "dept"].forEach((n) => { if (f[n].value.trim()) s[n] = f[n].value.trim(); });
-    s.year = y;
+    s.year = y; s.showYear = sy;
     const saved = commit("บันทึกข้อมูลงานแล้ว"); render();
     if (y !== old && MF.live && await saved) MF.reload();
   }
@@ -918,7 +919,7 @@
   /* ส่งออกจากคลังปีเก่า */
   function exportArchive(i, kind) {
     const a = (S().archive || [])[i]; if (!a) return;
-    const evs = a.events || [], regs = a.regs || [], name = `${a.eventName || "MathFest"}-${a.year}`;
+    const evs = a.events || [], regs = a.regs || [], name = `${a.eventName || "MathFest"}-${a.showYear || a.year}`;
     const evOf = (id) => evs.find((e) => e.id === id);
     const title = (ev) => (ev ? `${(MF.FAMILIES[ev.family] || {}).name || ev.family} ${ev.level}` : "");
     if (kind === "regs") {

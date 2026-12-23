@@ -70,7 +70,7 @@
 
   const SETTINGS = {
     eventName: "MathFest",
-    year: 2570,                               /* ปี พ.ศ. ที่จัด เปลี่ยนตอนเริ่มปีใหม่ */
+    year: 2570,                               /* ปี พ.ศ. ที่จัด ใช้แยกข้อมูลแต่ละปี ปีบนชื่องานดูที่ showYear */
     school: "โรงเรียนศรีอยุธยา ในพระอุปถัมภ์ฯ",
     dept: "กลุ่มสาระการเรียนรู้คณิตศาสตร์",
     phaseMode: "manual",                      /* manual = ครูกดเปลี่ยนเอง  auto = เปลี่ยนตามวันที่ตั้งไว้ */
@@ -243,7 +243,7 @@
       regs: regs.filter((r) => r.year === yr).map(regRow),
       results: resOf(yr),
       surveys: surveys.filter((x) => x.year === yr).map(surveyRow),
-      archive: archive.data.map((a) => ({ ...a.data, year: a.year, eventName: a.data.settings?.eventName, savedAt: a.saved_at,
+      archive: archive.data.map((a) => ({ ...a.data, year: a.year, eventName: a.data.settings?.eventName, showYear: showYear({ ...a.data.settings, year: a.year }), savedAt: a.saved_at,
         regs: regs.filter((r) => r.year === a.year).map(regRow), results: resOf(a.year), surveys: surveys.filter((x) => x.year === a.year).map(surveyRow) })),
       me,
     };
@@ -572,6 +572,9 @@
   }
 
   /* เริ่มงานปีใหม่: เก็บข้อมูลปีนี้ไว้ในคลัง ล้างผู้สมัคร ผล ประกาศ แบบประเมิน แล้วเลื่อนวันทั้งหมดไป 1 ปี */
+  /* ปีบนชื่องาน (MathFest 2026) แยกจากปี พ.ศ. ที่ใช้เก็บข้อมูล ถ้ายังไม่ได้ตั้ง ใช้ปี ค.ศ. ของปีการศึกษา */
+  const showYear = (st = state.settings) => Number(st.showYear) || Number(st.year) - 544;
+
   async function startNewYear(newYear, shiftDates = true) {
     if (LIVE) {
       /* เก็บการตั้งค่าปีนี้ไว้ ใบสมัคร ผล และแบบประเมินอยู่ในฐานข้อมูลตามปีอยู่แล้ว ไม่ต้องลบ */
@@ -580,13 +583,14 @@
       if (a.error || !a.data.length) throw new Error("เก็บข้อมูลปีนี้ไม่สำเร็จ ยังไม่ได้เริ่มปีใหม่");
     }
     const st = state.settings;
-    (state.archive ||= []).push({ year: st.year, eventName: st.eventName, savedAt: new Date().toISOString(),
+    (state.archive ||= []).push({ year: st.year, showYear: showYear(st), eventName: st.eventName, savedAt: new Date().toISOString(),
       events: JSON.parse(JSON.stringify(state.events)), regs: state.regs, results: state.results,
       surveys: state.surveys, survey: state.survey, announcements: state.announcements });
     const diff = Number(newYear) - Number(st.year);
     const shift = (iso) => { if (!iso || !shiftDates || !diff) return iso; const y = Number(iso.slice(0, 4)) + diff; return y + iso.slice(4); };
     ["regOpen", "regClose", "listDate", "resultDate", "surveyOpen", "surveyClose"].forEach((k) => (st[k] = shift(st[k])));
     state.events.forEach((e) => (e.date = shift(e.date)));
+    st.showYear = showYear(st) + diff;
     st.year = Number(newYear); st.phase = "soon"; st.phaseMode = "manual";
     state.regs = []; state.results = {}; state.surveys = []; state.announcements = [];
     if (LIVE) { synced.regs = []; synced.results = {}; const ok = await save(); await reload(); if (!ok) throw new Error("เริ่มปีใหม่ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่"); return; }
@@ -603,8 +607,8 @@
     /* จำนวนที่สมัครของรุ่นนี้ (หน้านักเรียนโหมดของจริงไม่มีรายชื่อทุกคน ใช้ตัวเลขจากฐานข้อมูล) */
     count: (id) => (state.counts && state.counts[id] != null ? state.counts[id] : regsFor(id).length),
     fam, eventById, regsFor, phase, autoPhase, phaseStarts, phaseIndex, fullName, eventTitle, teacherNames, overlaps,
-    compStart, compEnd, evStart, thaiDate, dateRange, startNewYear,
-    title: () => `${state.settings.eventName} ${state.settings.year}`,
+    compStart, compEnd, evStart, thaiDate, dateRange, startNewYear, showYear,
+    title: () => `${state.settings.eventName} ${showYear()}`,
     checkRegistration, register, ranking, lowerIsBetter,
     findBySid: (sid) => state.regs.filter((r) => r.members.some((m) => m.sid === sid)),
   };

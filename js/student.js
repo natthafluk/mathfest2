@@ -39,7 +39,7 @@
     [null, null, null, null, null, null, null],
     ["M", "A", "T", "H", null, null, null],
     [null, null, null, "F", "E", "S", "T"],
-    [null, ...String(MF.state.settings.year).split(""), null, null],
+    [null, ...String(MF.showYear()).split(""), null, null],
     [null, null, null, null, null, null, null],
   ];
   const TILE_C = ["cobalt", "flamingo", "sun", "mint", "sky", "tangerine", "cobalt"];
@@ -55,7 +55,7 @@
         : `<span class="front">${SYM[(r * 5 + c * 7 + 3) % SYM.length]}</span>`;
       html += `<button class="tile ${ch ? "word" : "dim"}" style="--d:${(r + c) * 70}ms" tabindex="-1" aria-hidden="true"><span class="back">${sym}</span>${front}</button>`;
     }));
-    return `<div class="board" id="board" role="img" aria-label="MATHFEST ${MF.state.settings.year}">${html}</div>`;
+    return `<div class="board" id="board" role="img" aria-label="MATHFEST ${MF.showYear()}">${html}</div>`;
   }
 
   /* ฉากหลังของส่วนบน: ตารางกราฟเลื่อนช้า ๆ สูตรคณิตไหลผ่าน และสติกเกอร์ประจำรายการลอยรอบกระดาน */
@@ -147,7 +147,7 @@
       results: "ประกาศผลการแข่งขันแล้ว",
       survey: sv ? "ขอเชิญตอบแบบประเมินความพึงพอใจ" : "ประกาศผลการแข่งขันแล้ว",
     }[p];
-    const lines = [`เทศกาลคณิตศาสตร์ ประจำปี ${st.year}`,
+    const lines = [`เทศกาลคณิตศาสตร์ ประจำปี ${MF.showYear()}`,
       `การแข่งขันทักษะคณิตศาสตร์ ${n} รายการ ${rg} เวลา 16.00 น. ${status}`];
     const cta = {
       soon: [`<a class="btn sun" href="#/events">ดูรายการแข่ง</a>`, `<a class="btn" href="#/schedule">กำหนดการ</a>`],

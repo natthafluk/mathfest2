@@ -859,6 +859,11 @@
         ${txt("eventName", "ชื่องาน")}<label class="field"><span>ปีบนชื่องาน</span><input class="input" type="number" min="2000" max="2700" name="showYear" value="${esc(MF.showYear())}" required></label><label class="field"><span>ปี พ.ศ. ที่เก็บข้อมูล</span><input class="input" type="number" min="2500" max="2700" name="year" value="${esc(s.year)}"></label>${txt("school", "ชื่อโรงเรียน")}${txt("dept", "กลุ่มสาระฯ หรือฝ่าย")}</div>
         <p class="muted small" style="margin-top:8px">ชื่อที่นักเรียนเห็นคือ “${esc(MF.title())}”</p>
         <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกข้อมูลงาน</button></div></form>
+      <form class="card" data-form="prizes"><h2>เงินรางวัล</h2><div class="form-grid">
+        ${[0, 1, 2].map((i) => `<label class="field"><span>รางวัลที่ ${i + 1} (บาท)</span><input class="input" type="number" min="0" max="1000000" step="1" name="p${i}" value="${esc((s.prizes || [])[i] || "")}"></label>`).join("")}
+        <label class="field"><span>ข้อความใต้เงินรางวัล (ไม่ใส่ก็ได้)</span><input class="input" name="prizeNote" maxlength="120" value="${esc(s.prizeNote || "")}"></label></div>
+        <p class="muted small" style="margin-top:8px">แสดงในหน้าแรกของนักเรียน ช่องที่เว้นว่างจะไม่แสดง</p>
+        <div class="actions" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn sm primary" type="submit">บันทึกเงินรางวัล</button></div></form>
       <form class="card" data-form="schedule"><h2>กำหนดการแต่ละช่วง</h2>
         <div class="sched">${SCHED.map(schedRow).join("")}</div>
         <p class="muted small" style="margin-top:8px">วันที่ต้องเรียงตามลำดับจากบนลงล่าง ช่วงเปลี่ยนอัตโนมัติจะใช้วันเหล่านี้</p>
@@ -891,6 +896,12 @@
     s.year = y; s.showYear = sy;
     const saved = commit("บันทึกข้อมูลงานแล้ว"); render();
     if (y !== old && MF.live && await saved) MF.reload();
+  }
+  function savePrizes(f) {
+    const s = S().settings;
+    s.prizes = [0, 1, 2].map((i) => Math.max(0, Math.round(Number(f["p" + i].value) || 0)));
+    s.prizeNote = f.prizeNote.value.trim();
+    commit("บันทึกเงินรางวัลแล้ว"); render();
   }
   function saveSchedule(f) {
     const v = {}; ["regOpen", "regClose", "listDate", "resultDate", "surveyOpen", "surveyClose"].forEach((n) => (v[n] = f[n].value));
@@ -1057,7 +1068,7 @@
       commit("บันทึกประกาศแล้ว"); closeModal(); render();
     },
     settings: saveSettings,
-    schedule: saveSchedule,
+    schedule: saveSchedule, prizes: savePrizes,
     newyear: startNewYear,
     survey: saveSurvey,
     teachers: saveTeachers,

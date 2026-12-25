@@ -214,10 +214,20 @@
     </button>`;
   }
 
+  /* เงินรางวัล: แท่นรับรางวัล ครูแก้จำนวนเงินได้ในหน้าตั้งค่า */
+  function prizeHTML() {
+    const st = S().settings, ps = (st.prizes || []).map(Number);
+    if (!ps.some((x) => x > 0)) return "";
+    return `<section class="sec"><div class="sec-h"><h2>เงินรางวัล</h2></div>
+      <ol class="prizes">${ps.map((x, i) => x > 0 ? `<li class="pz${i + 1}"><span class="pz-money"><b>${x.toLocaleString("en-US")}</b> บาท</span><span class="pz-step">รางวัลที่ ${i + 1}</span></li>` : "").join("")}</ol>
+      ${st.prizeNote ? `<p class="pz-note">${esc(st.prizeNote)}</p>` : ""}</section>`;
+  }
+
   function home() {
     view.innerHTML = `
       <section class="hero">${heroBg()}<div class="hero-in">${board()}${heroText()}</div></section>
       ${cdHTML()}
+      ${prizeHTML()}
       <section class="sec"><div class="sec-h"><h2>กำหนดการ</h2><a href="#/schedule">ดูละเอียด</a></div>
         ${milestones()}
         <h3 class="sub-h">วันแข่งแต่ละรายการ</h3>
@@ -233,8 +243,10 @@
 
   /* ================= EVENTS ================= */
   let levelFilter = "all";
+  /* รุ่นที่รวม ม.ต้นกับ ม.ปลาย ขึ้นทั้งสองตัวกรอง */
+  const inLevel = (e) => levelFilter === "all" || e.grades.some((g) => (levelFilter === "j" ? g <= 3 : g >= 4));
   function events() {
-    const match = (f) => levelFilter === "all" || eventsOf(f).some((e) => levelFilter === "j" ? e.grades[0] <= 3 : e.grades[0] >= 4);
+    const match = (f) => levelFilter === "all" || eventsOf(f).some((e) => inLevel(e));
     view.innerHTML = `
       <div class="page-h"><h1>รายการแข่ง</h1><p>${phase() === "open" ? "แตะรายการเพื่อดูกติกาและสมัคร" : atLeast("listed") ? "แตะรายการเพื่อดูรายชื่อผู้มีสิทธิ์แข่ง" : "แตะรายการเพื่อดูกติกา"}</p></div>
       <div class="filter" role="group" aria-label="กรองระดับชั้น">
@@ -519,7 +531,7 @@
     const pub = S().events.filter((e) => S().results[e.id]?.published);
     view.innerHTML = `<div class="page-h"><h1>ผลการแข่ง</h1><p>ประกาศแล้ว ${pub.length} จาก ${S().events.length} รุ่น</p></div>
       <div class="filter">${[["all", "ทุกระดับ"], ["j", "ม.ต้น"], ["s", "ม.ปลาย"]].map(([k, l]) => `<button class="chip" data-lv="${k}" aria-pressed="${levelFilter === k}">${l}</button>`).join("")}</div>
-      ${pub.filter((e) => levelFilter === "all" || (levelFilter === "j" ? e.grades[0] <= 3 : e.grades[0] >= 4)).map((e) => {
+      ${pub.filter(inLevel).map((e) => {
         const rk = MF.ranking(e.id), by = (n) => rk.filter((x) => x.rank === n);
         const who = (n) => by(n).map((x) => `${x.reg.members.map((m) => esc(m.first + " " + m.last)).join(", ")}<small>ม.${x.reg.members[0].grade}/${x.reg.members[0].room}</small>`).join("") || "–";
         const rest = rk.filter((x) => x.rank > 3 && x.rank <= 6);
